@@ -1,0 +1,1318 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SpatialIQ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="maplibre-gl.css">
+<style>
+/* VOICE: radni planerski instrument, tačan i miran, kao list tehničke dokumentacije.
+   IDEA: list plana sa legendom i rubrikom pokazatelja, gde je karta glavna i jedina slika.
+   PICTURE: ulična mreža obojena po udaljenosti do najbližeg sadržaja, preko nje heksagoni potražnje.
+   COLOUR and TYPE: kobalt traka naslova, bela podloga, crno mastilo; Space Grotesk 600 i Inter.
+   LAYOUT: levo rubrika sa pitanjem, stanjem i scenarijima, desno karta preko celog prostora; na telefonu karta pa rubrika. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0d12,#e8ebf5);--mute:light-dark(#5b6170,#9aa1b5);--line:light-dark(#dfe3ec,#232a40);--pale:light-dark(#eef2ff,#141a33);--co:#1240e0;--co2:light-dark(#1240e0,#7d97ff);--sc:#f47230;--ok:light-dark(#1757ac,#5aa2f0);--bad:light-dark(#b42318,#ff7a6b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow:hidden}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;margin:0;line-height:1.1}
+button,select,input{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.strip{height:56px;background:var(--co);color:#fff;display:flex;align-items:center;gap:16px;padding:0 16px}
+.strip h1{font-size:20px;letter-spacing:.2px}
+.strip .sub{opacity:.85;font-size:13px}
+.strip .sp{flex:1}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;white-space:nowrap}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block;flex:none}
+.d-zv{background:#fff;box-shadow:0 0 0 1.5px #0b0d12}.d-mo{background:#9fb4ff}.d-sc{background:var(--sc)}
+.strip .chips{display:flex;gap:12px}
+.strip button{background:#fff;color:var(--co);border:0;border-radius:6px;height:36px;padding:0 12px;font-weight:600;cursor:pointer}
+.strip #btnAi{background:var(--sc);color:#fff}
+.strip #btnAi[aria-expanded=true]{background:#fff;color:var(--co)}
+.app{display:grid;grid-template-columns:380px minmax(0,1fr);height:calc(100% - 56px)}
+.side{overflow-y:auto;border-right:1px solid var(--line);background:var(--bg)}
+.mapwrap{position:relative}
+#map{position:absolute;inset:0}
+@media(max-width:820px){.strip .chips,.strip .sub{display:none}body{overflow:auto}.app{display:flex;flex-direction:column;height:auto}.mapwrap{height:58vh;order:-1}.side{border:0}}
+</style>
+<header class="strip">
+  <h1>SpatialIQ</h1>
+  <span class="sub">Leva obala Dunava</span>
+  <span class="sp"></span>
+  <span class="chips" aria-label="Oznake porekla podataka">
+    <span class="chip"><span class="dot d-zv"></span>zvanični podatak</span>
+    <span class="chip"><span class="dot d-mo"></span>modelovana procena</span>
+    <span class="chip"><span class="dot d-sc"></span>korisnički scenario</span>
+  </span>
+  <button id="btnAi" type="button" aria-expanded="false" aria-controls="ai">Asistent</button>
+  <button id="btnSrc" type="button">Izvori</button>
+</header>
+<main class="app">
+<aside class="side">
+<style>
+.sec{padding:16px 18px;border-bottom:1px solid var(--line)}
+.sec h2{font-size:15px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center}
+.lbl{font-size:12px;color:var(--mute);margin:10px 0 4px}
+select,input[type=number]{width:100%;height:40px;border:1px solid var(--line);border-radius:6px;background:var(--bg);padding:0 10px;font-size:15px}
+.seg{display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{flex:1;height:38px;border:0;background:var(--bg);cursor:pointer;font-size:14px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:600}
+.row{display:flex;gap:10px;align-items:center}
+input[type=range]{width:100%;accent-color:var(--co)}
+.thr{font-family:"Space Grotesk";font-size:20px;min-width:96px;text-align:right;white-space:nowrap}
+.tag{font-size:11px;border:1px solid var(--line);border-radius:999px;padding:1px 8px;color:var(--mute);white-space:nowrap}
+:focus-visible{outline:2px solid var(--co2);outline-offset:2px}
+details summary{cursor:pointer;font-size:13px;color:var(--mute);margin-top:10px}
+</style>
+<section class="sec" aria-labelledby="h-q">
+  <h2 id="h-q">Pitanje</h2>
+  <div class="lbl">Kategorija sadržaja</div>
+  <select id="cat"></select>
+  <div class="lbl">Način kretanja</div>
+  <div class="seg" id="mode"><button type="button" data-v="walk" aria-pressed="true">Pešice</button><button type="button" data-v="car" aria-pressed="false">Automobilom</button></div>
+  <div class="lbl" id="thrLbl">Prag dostupnosti</div>
+  <div class="row"><input type="range" id="thr" aria-labelledby="thrLbl"><span class="thr" id="thrV"></span></div>
+  <div class="row" style="justify-content:space-between;margin-top:2px"><span class="tag" id="thrSrc">ilustrativna vrednost</span><button type="button" id="thrReset" class="tag" style="cursor:pointer;background:none">vrati podrazumevani</button></div>
+  <details><summary>Više podešavanja</summary>
+    <div class="lbl">Vlasništvo sadržaja</div>
+    <select id="own"><option value="sve">Svi sadržaji</option><option value="javno">Samo potvrđeno javni</option><option value="privatno">Samo potvrđeno privatni</option></select>
+    <div class="lbl">Starosna struktura za Krnjaču, Kotež i Revu</div>
+    <select id="age"><option value="A">A: naselje Beograd (Palilula), obe obale</option><option value="B">B: struktura Borče</option></select>
+  </details>
+</section>
+<style>
+.kpi{display:flex;align-items:baseline;gap:10px}
+.kpi b{font-family:"Space Grotesk";font-size:44px;line-height:1;font-weight:600}
+.kpi span{color:var(--mute);font-size:13px}
+table.t{width:100%;border-collapse:collapse;font-size:13.5px;margin-top:10px}
+table.t td{padding:5px 0;border-top:1px solid var(--line);vertical-align:top}
+table.t td:last-child{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.note{font-size:12.5px;color:var(--mute);margin-top:10px}
+.warn{background:light-dark(#fff4e5,#2b1f0e);border:1px solid light-dark(#f5c27a,#6b4a16);border-radius:6px;padding:8px 10px;font-size:12.5px;margin-top:10px}
+.bar{height:8px;background:var(--pale);border-radius:4px;overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;background:var(--ok)}
+</style>
+<section class="sec" aria-labelledby="h-s">
+  <h2 id="h-s">Postojeće stanje <span class="chip"><span class="dot d-mo"></span>model</span></h2>
+  <div class="kpi"><b id="kpi">…</b><span id="kpiTxt">ciljne grupe u okviru praga</span></div>
+  <div class="bar"><i id="kpiBar" style="width:0"></i></div>
+  <table class="t" id="ind"></table>
+  <div id="quality"></div>
+</section>
+<style>
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);padding:0 18px;position:sticky;top:0;background:var(--bg);z-index:2}
+.tabs button{border:0;background:none;height:44px;padding:0 10px;cursor:pointer;color:var(--mute);border-bottom:2px solid transparent;font-weight:500}
+.tabs button[aria-selected=true]{color:var(--ink);border-color:var(--co)}
+.pane{padding:14px 18px 24px}
+.pane[hidden]{display:none}
+.btn{height:40px;border-radius:6px;border:1px solid var(--line);background:var(--bg);padding:0 12px;cursor:pointer;font-weight:500}
+.btn.pri{background:var(--co);border-color:var(--co);color:#fff}
+.btn[aria-pressed=true]{background:var(--sc);border-color:var(--sc);color:#fff}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.card{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-top:10px}
+.card h3{font-size:14px;display:flex;gap:8px;align-items:center}
+.card summary{cursor:pointer;list-style:none}
+.card summary::-webkit-details-marker{display:none}
+.card summary h3{white-space:nowrap}
+.card summary h3 .gain{font-weight:500;color:var(--mute);font-size:12.5px;margin-left:4px}
+.card summary h3::after{content:'';width:7px;height:7px;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:rotate(45deg);margin:-3px 2px 0 4px;flex:none}
+.card[open] summary h3::after{transform:rotate(-135deg);margin-top:4px}
+.num{width:24px;height:24px;border-radius:50%;display:inline-grid;place-items:center;font-size:12px;font-weight:600;color:#fff;background:var(--sc);flex:none}
+.num.sys{background:var(--co)}
+.card table{width:100%;font-size:13px;border-collapse:collapse;margin-top:6px}
+.card td{padding:3px 0;border-top:1px dashed var(--line)}
+.card td:last-child{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.joint{background:var(--pale);border-radius:8px;padding:10px 12px;margin-top:12px;font-size:13.5px}
+.zrow{display:grid;grid-template-columns:minmax(0,1fr) 92px 44px;gap:8px;align-items:center;font-size:13px;padding:4px 0;border-top:1px solid var(--line)}
+.zrow .b{height:8px;background:var(--pale);border-radius:4px;overflow:hidden}.zrow .b i{display:block;height:100%;background:var(--ok)}
+.zrow .p{text-align:right;font-variant-numeric:tabular-nums}
+.zrow.weak{color:var(--mute)}
+.wrow{display:grid;grid-template-columns:minmax(0,1fr) 64px;gap:8px;align-items:center;font-size:13px;padding:3px 0}
+.wrow input{height:32px}
+textarea{width:100%;height:140px;font:12px/1.4 ui-monospace,monospace;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+</style>
+<nav class="tabs" role="tablist">
+  <button role="tab" id="t-loc" aria-selected="true" aria-controls="p-loc">Nove lokacije</button>
+  <button role="tab" id="t-zone" aria-selected="false" aria-controls="p-zone">Označena zona</button>
+  <button role="tab" id="t-multi" aria-selected="false" aria-controls="p-multi">Više kategorija</button>
+</nav>
+<section class="pane" id="p-loc" role="tabpanel" aria-labelledby="t-loc">
+  <div class="note" style="margin-top:0">Lokacija je analitička tačka na mreži za dalje ispitivanje, a ne potvrda slobodne parcele ili dozvole gradnje.</div>
+  <div class="btns">
+    <button type="button" class="btn" id="btnClick" aria-pressed="false">Postavi lokaciju klikom</button>
+    <button type="button" class="btn" id="btnClear">Obriši lokacije</button>
+  </div>
+  <div class="lbl">Predlog sistema</div>
+  <div class="row">
+    <select id="k" style="width:90px"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select>
+    <select id="obj"><option value="pokrivenost">Cilj: najviše novih ljudi u pragu</option><option value="najlosiji">Cilj: prednost najlošije opsluženima</option></select>
+  </div>
+  <div class="btns"><button type="button" class="btn pri" id="btnSuggest">Predloži lokacije</button></div>
+  <div id="cands"></div>
+  <div id="joint"></div>
+</section>
+<section class="pane" id="p-zone" role="tabpanel" aria-labelledby="t-zone" hidden>
+  <div class="note" style="margin-top:0">Klikni dva ugla pravougaonika na karti. Za svaku kategoriju prikazuje se udeo ciljne grupe u zoni koja je u okviru podrazumevanog praga, za izabrani način kretanja.</div>
+  <div class="btns"><button type="button" class="btn" id="btnZone" aria-pressed="false">Označi zonu</button></div>
+  <div id="zoneRes"></div>
+</section>
+<section class="pane" id="p-multi" role="tabpanel" aria-labelledby="t-multi" hidden>
+  <div class="note" style="margin-top:0">Svaka kategorija je svedena na istu skalu: ispunjava ili ne ispunjava svoj prag. Veliki broj prodavnica ne može da prikrije slabiju dostupnost škole ili doma zdravlja.</div>
+  <div class="lbl">Skup kategorija</div>
+  <select id="mset"><option value="javno">Javne usluge</option><option value="komercijalno">Komercijalni sadržaji</option><option value="sve">Sve kategorije</option></select>
+  <div class="lbl">Prikaz na karti</div>
+  <div class="seg" id="mview"><button type="button" data-v="count" aria-pressed="true">Broj kategorija van praga</button><button type="button" data-v="index" aria-pressed="false">Ponderisani indeks</button></div>
+  <label class="note" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="mweak"> uključi nedovoljno proverene kategorije</label>
+  <div class="btns"><button type="button" class="btn pri" id="btnMulti" aria-pressed="false">Prikaži zajednički pregled</button></div>
+  <div id="multiRes"></div>
+  <details><summary>Težine kategorija u indeksu</summary><div id="weights"></div></details>
+</section>
+</aside>
+<section class="mapwrap" aria-label="Karta">
+<style>
+.legend{position:absolute;left:12px;bottom:28px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:12px;max-width:260px;box-shadow:0 2px 10px rgba(0,0,0,.08)}
+.legend summary{cursor:pointer;font-weight:600;font-size:13px;list-style:none;display:flex;align-items:center;gap:6px}
+.legend summary::-webkit-details-marker{display:none}
+.legend summary::after{content:'';width:7px;height:7px;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:rotate(-135deg);margin-left:auto;margin-top:4px}
+.legend:not([open]) summary::after{transform:rotate(45deg);margin-top:-3px}
+.legend[open] summary{margin-bottom:8px}
+.legend .t{font-weight:600;margin-bottom:6px}
+.legend .s{font-size:11px;color:var(--mute);margin:6px 0 2px}
+.legend .r{display:flex;align-items:center;gap:8px;margin:3px 0}
+.legend .sw{width:22px;height:8px;border-radius:2px;flex:none}
+.layers{position:absolute;right:12px;top:110px;display:flex;flex-direction:column;align-items:flex-end;gap:6px;font-size:13px}
+.lyrbtn{width:36px;height:36px;display:grid;place-items:center;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.1)}
+.lyrbtn[aria-expanded=true]{background:var(--ink);color:var(--bg)}
+#layers{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 12px;box-shadow:0 2px 8px rgba(0,0,0,.1)}
+#layers[hidden]{display:none}
+.layers label{display:flex;gap:8px;align-items:center;padding:3px 0;cursor:pointer}
+.load{position:absolute;inset:0;display:grid;place-items:center;background:var(--bg);z-index:5}
+.load div{text-align:center}.load b{font-family:"Space Grotesk";font-size:22px}
+.place{font:600 12px Inter,sans-serif;color:var(--ink);text-shadow:0 0 3px var(--bg),0 0 3px var(--bg),0 0 3px var(--bg);pointer-events:none;white-space:nowrap}
+.place.river{font-style:italic;color:light-dark(#2f6aa3,#8dbbe8);font-weight:500}
+.mk{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;color:#fff;font:600 13px Inter;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35);background:var(--sc)}
+.mk.sys{background:var(--co)}
+.viewsw{position:absolute;top:12px;left:12px;z-index:3;width:170px;box-shadow:0 2px 8px rgba(0,0,0,.15)}
+.viewsw[hidden]{display:none}
+.hint{position:absolute;top:12px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:999px;font-size:13px;display:none;z-index:3;white-space:nowrap}
+.maplibregl-popup-content{background:var(--bg);color:var(--ink);font:13px/1.45 Inter,sans-serif;border-radius:8px;padding:10px 12px}
+.maplibregl-popup-tip{border-top-color:var(--bg)!important;border-bottom-color:var(--bg)!important}
+@media(max-width:820px){.layers{top:auto;bottom:12px;right:12px}.legend{bottom:12px;max-width:190px}}
+</style>
+<div id="map"></div>
+<div class="hint" id="hint"></div>
+<div class="seg viewsw" id="viewSw" hidden role="group" aria-label="Prikaz na karti"><button type="button" data-v="pre" aria-pressed="false">Pre</button><button type="button" data-v="posle" aria-pressed="true">Posle</button></div>
+<details class="legend" id="legendBox"><summary>Legenda</summary><div id="legend"></div></details>
+<div class="layers"><button type="button" class="lyrbtn" id="lyrBtn" aria-expanded="false" aria-controls="layers" title="Slojevi" aria-label="Slojevi"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3 2 8l10 5 10-5-10-5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m2 12 10 5 10-5M2 16l10 5 10-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></button><div id="layers" hidden>
+  <label><input type="checkbox" data-l="edges" checked> Ulice po dostupnosti</label>
+  <label><input type="checkbox" data-l="hex" checked> Heksagoni</label>
+  <label><input type="checkbox" data-l="bld" checked> Zgrade</label>
+  <label><input type="checkbox" data-l="fac" checked> Postojeći sadržaji</label>
+</div></div>
+<style>
+.ai{position:absolute;top:12px;right:12px;bottom:12px;width:410px;max-width:calc(100% - 24px);background:var(--bg);border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.14);display:flex;flex-direction:column;z-index:6;overflow:hidden}
+.ai[hidden]{display:none}
+.mapwrap.aiopen .hint{left:calc(50% - 211px)}
+.mapwrap.aiopen .layers,.mapwrap.aiopen .maplibregl-ctrl-top-right{right:434px}
+@media(max-width:820px){.mapwrap.aiopen .layers,.mapwrap.aiopen .maplibregl-ctrl-top-right{right:12px}}
+.ai-h{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.ai-h h2{font-size:17px}
+.ai-h .prov{font-size:11.5px;color:var(--mute);margin-top:2px}
+.ai-h .sp{flex:1}
+.ai-h .x{border:0;background:none;font-size:22px;line-height:1;cursor:pointer;color:var(--mute);width:32px;height:32px;border-radius:6px}
+.ai-log{flex:1;overflow-y:auto;padding:12px 14px;display:flex;flex-direction:column;gap:12px}
+.msg{font-size:14px}
+.msg.u{align-self:flex-end;background:var(--pale);border-radius:10px 10px 2px 10px;padding:8px 12px;max-width:88%;white-space:pre-wrap}
+.msg.a p{margin:0 0 8px}.msg.a ol{margin:0 0 8px;padding-left:22px}.msg.a li{margin:3px 0}
+.msg.a .note{margin-top:4px}
+.steps{list-style:none;padding:0;margin:0 0 8px;font-size:12px;color:var(--mute)}
+.steps li{padding:2px 0 2px 18px;position:relative}
+.steps li::before{content:"";position:absolute;left:2px;top:8px;width:8px;height:8px;border-radius:50%;border:1.5px solid var(--mute);box-sizing:border-box}
+.steps li.ok::before{background:var(--co2);border-color:var(--co2)}
+.steps li.bad{color:var(--bad)}.steps li.bad::before{border-color:var(--bad)}
+.ai-ex{display:flex;flex-wrap:wrap;gap:6px;padding:0 14px 10px}
+.ai-ex[hidden]{display:none}
+.ex{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:5px 10px;font-size:12.5px;cursor:pointer;text-align:left}
+.ex:hover{border-color:var(--co2)}
+.ai-in{border-top:1px solid var(--line);padding:10px 14px 12px}
+.ai-in[hidden]{display:none}
+.ai-in textarea{height:64px;font:14px/1.4 Inter,system-ui,sans-serif;padding:8px 10px;resize:none;display:block}
+.deep{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--mute)}
+.deep[hidden]{display:none}
+.ai-foot{padding:0 14px 10px;margin-top:0;font-size:11.5px}
+.ai-off{padding:4px 14px 12px}
+@media(max-width:820px){.ai{position:fixed;inset:auto 0 0 0;height:78vh;width:100%;max-width:none;border-radius:12px 12px 0 0}}
+</style>
+<aside class="ai" id="ai" hidden aria-label="Asistent">
+  <div class="ai-h"><div><h2>Asistent</h2><div class="prov" id="aiProv"></div></div><span class="sp"></span><button type="button" class="tag" id="aiNew" style="cursor:pointer;background:none">novi razgovor</button><button type="button" class="x" id="aiClose" aria-label="Zatvori asistenta">×</button></div>
+  <div class="ai-log" id="aiLog" aria-live="polite"></div>
+  <div class="note ai-off" id="aiOff">U ovom prikazu asistent nije povezan. U Claude aplikaciji radi preko Claude naloga osobe koja gleda stranicu, a u javnoj verziji preko servera projekta sa OpenAI ključem. Karta i panel rade i bez njega.</div>
+  <div class="ai-ex" id="aiEx"></div>
+  <form class="ai-in" id="aiForm">
+    <textarea id="aiQ" placeholder="Na primer: gde deci najviše nedostaje vrtić?" aria-label="Pitanje za asistenta"></textarea>
+    <div class="row" style="margin-top:8px"><label class="deep" id="aiDeepWrap"><input type="checkbox" id="aiDeep"> temeljniji model, sporiji odgovor</label><span style="flex:1"></span><button type="button" class="btn" id="aiStop" hidden>Zaustavi</button><button type="submit" class="btn pri" id="aiSend">Pošalji</button></div>
+  </form>
+  <div class="note ai-foot">Brojeve računa aplikacija, a asistent ih tumači. Svaki broj možeš da proveriš na karti i u panelu.</div>
+</aside>
+<div class="load" id="load"><div><b>Učitavanje podataka</b><div class="note" id="loadTxt">0 od 12 fajlova</div></div></div>
+</section>
+</main>
+<style>
+dialog{max-width:760px;width:calc(100% - 32px);border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);padding:0}
+dialog::backdrop{background:rgba(10,13,24,.45)}
+.dlg{padding:20px 24px;max-height:80vh;overflow:auto;font-size:14px}
+.dlg h2{font-size:22px;margin-bottom:8px}.dlg h3{font-size:16px;margin:18px 0 6px}
+.dlg ol{padding-left:20px;margin:6px 0}.dlg li{margin:4px 0}
+.dlg a{color:var(--co2)}
+</style>
+<dialog id="dlg"><div class="dlg">
+  <div style="display:flex;justify-content:space-between;align-items:center"><h2>Izvori i pretpostavke</h2><button type="button" class="btn" id="dlgClose">Zatvori</button></div>
+  <h3>Izvori</h3>
+  <ol>
+    <li><span class="dot d-zv"></span> RZS, Popis 2022: broj stanovnika, domaćinstava i stanova po ćeliji 1 km² (GeoCensus, preuzeto 4.12.2026); starost, stanovi i domaćinstva po naseljima (Portal otvorenih podataka RZS). Uslovi RZS: navođenje izvora i označavanje izmena.</li>
+    <li>OpenStreetMap saradnici (ODbL): zgrade, ulice, sadržaji, granice naselja i mesnih zajednica; stanje baze 4.12.2026. Nedostatak objekta u OSM nije dokaz njegovog nepostojanja.</li>
+    <li>JRC GHSL GHS-BUILT-H (CC BY 4.0): pregledano, ne koristi se za spratnost zbog slabe veze sa pojedinačnim zgradama.</li>
+  </ol>
+  <h3>Pretpostavke modela</h3>
+  <ol>
+    <li><span class="dot d-mo"></span> Stanovništvo ćelije 1 km² raspoređeno je na stambene OSM zgrade srazmerno površini osnove × broju etaža × stambenom udelu (kuće bez podatka 1,5 etaža, stambene zgrade bez podatka 5 etaža). Zbir svake ćelije je očuvan. Predlozi lokacija se u pozadini proveravaju i sa dva druga pravila raspodele (samo površina osnove; procenjeni broj stanova); kartica lokacije kaže da li je rezultat stabilan. Model nije procena današnjeg stanovništva: popis je iz 2022, zgrade iz 2026.</li>
+    <li>Ciljne grupe imaju ravnomeran udeo unutar naselja; petogodišnje starosne grupe dele se linearno (deca 0 do 6, 7 do 14, mladi 15 do 18). Broj dece nije broj dece koja traže mesto u vrtiću ili školi. Kolektivno stanovništvo (zatvor) ne ulazi u potražnju za decu.</li>
+    <li>Pešačka udaljenost se meri po osovinama ulica, od zgrade do najbliže tačke mreže i dalje do sadržaja; autoputevi i putevi zabranjeni za pešake su isključeni.</li>
+    <li>Vreme vožnje koristi ilustrativne brzine po klasi puta bez gužve (stambena ulica 25 km/h, magistralni put 50 km/h) i jednosmerne ulice; ne uključuje hod do vozila ni parkiranje.</li>
+    <li>Pragovi su ilustrativni dok se ne zamene planskim normativima. Kapacitet nije uključen: rezultat je prostorna dostupnost, ne mogućnost usluživanja ni kvalitet usluge.</li>
+    <li>Javni prevoz nije modelovan.</li>
+    <li>Velike komplekse (škole, parkove) mreža doseže preko tačaka na granici kompleksa do 30 m od ulice.</li>
+  </ol>
+  <h3>Šta rezultat jeste</h3>
+  <ol><li><span class="dot d-sc"></span> Predložena lokacija je prostorni argument za dalje razmatranje. Ne potvrđuje vlasništvo, raspoloživost zemljišta, dozvoljenost gradnje ni poslovnu isplativost. Simulirano poboljšanje nije dokaz ostvarenog efekta.</li>
+  <li>Asistent ne računa sam: prevodi pitanje u parametre, poziva iste funkcije kao panel i tumači njihove rezultate. Lokacije ne izmišlja; dolaze iz predloga sistema ili klika korisnika. U Claude aplikaciji koristi Claude nalog osobe koja gleda stranicu, a u javnoj verziji OpenAI model preko servera projekta sa ograničenjem broja zahteva i dnevne potrošnje.</li></ol>
+  <p class="note"><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap saradnici</a> · <a href="https://opendata.stat.gov.rs/odata/">RZS otvoreni podaci</a> · <a href="https://geocensus.stat.gov.rs">RZS GeoCensus</a></p>
+</div></dialog>
+<script src="maplibre-gl.js"></script>
+<script>
+/* Računsko jezgro planera: grafovi, Dijkstra, potražnja, pokazatelji, kandidati.
+   Bez DOM-a, da bi moglo da se testira i van pregledača. */
+var Planer = (function () {
+  'use strict';
+  function b64buf(s) {
+    if (typeof atob === 'function') {
+      var bin = atob(s), n = bin.length, u = new Uint8Array(n);
+      for (var i = 0; i < n; i++) u[i] = bin.charCodeAt(i);
+      return u.buffer;
+    }
+    var B = Buffer.from(s, 'base64'); return B.buffer.slice(B.byteOffset, B.byteOffset + B.length);
+  }
+  function graph(buf, directed) {
+    var h = new Uint32Array(buf, 0, 2), n = h[0], m = h[1], o = 8;
+    var ll = new Float32Array(buf, o, 2 * n); o += 8 * n;
+    var u = new Int32Array(buf, o, m); o += 4 * m;
+    var v = new Int32Array(buf, o, m); o += 4 * m;
+    var w = new Float32Array(buf, o, m);
+    var G = { n: n, m: m, ll: ll, u: u, v: v, w: w, directed: directed };
+    // CSR: za pešačenje neusmeren; za automobil obrnut (od cilja ka izvorima vožnje)
+    var deg = new Int32Array(n + 1), i;
+    for (i = 0; i < m; i++) { if (directed) deg[v[i] + 1]++; else { deg[u[i] + 1]++; deg[v[i] + 1]++; } }
+    for (i = 0; i < n; i++) deg[i + 1] += deg[i];
+    var tot = deg[n], adj = new Int32Array(tot), aw = new Float32Array(tot), ae = new Int32Array(tot), fill = deg.slice(0, n);
+    for (i = 0; i < m; i++) {
+      if (directed) { var p = fill[v[i]]++; adj[p] = u[i]; aw[p] = w[i]; ae[p] = i; }
+      else {
+        var a = fill[u[i]]++; adj[a] = v[i]; aw[a] = w[i]; ae[a] = i;
+        var b = fill[v[i]]++; adj[b] = u[i]; aw[b] = w[i]; ae[b] = i;
+      }
+    }
+    G.off = deg; G.adj = adj; G.aw = aw; G.ae = ae;
+    G.dist = new Float64Array(n); G.heapI = new Int32Array(tot + 4 * n + 65536); G.heapK = new Float64Array(tot + 4 * n + 65536);
+    G.reached = new Int32Array(n);
+    return G;
+  }
+  // Dijkstra sa binarnim heap-om; init: niz [čvor, početna vrednost]; vraća broj dosegnutih čvorova
+  function dijkstra(G, init, limit, out) {
+    var d = out || G.dist, n = G.n, i;
+    d.fill(Infinity);
+    var hi = G.heapI, hk = G.heapK, size = 0, nr = 0;
+    function push(x, k) {
+      var j = size++; hi[j] = x; hk[j] = k;
+      while (j > 0) { var p = (j - 1) >> 1; if (hk[p] <= k) break; hi[j] = hi[p]; hk[j] = hk[p]; j = p; }
+      hi[j] = x; hk[j] = k;
+    }
+    function pop() {
+      var top = hi[0], last = --size; if (size === 0) return top;
+      var x = hi[last], k = hk[last], j = 0;
+      while (true) {
+        var c = 2 * j + 1; if (c >= size) break;
+        if (c + 1 < size && hk[c + 1] < hk[c]) c++;
+        if (hk[c] >= k) break;
+        hi[j] = hi[c]; hk[j] = hk[c]; j = c;
+      }
+      hi[j] = x; hk[j] = k; return top;
+    }
+    for (i = 0; i < init.length; i += 2) {
+      var x0 = init[i], k0 = init[i + 1];
+      if (k0 < d[x0]) { d[x0] = k0; push(x0, k0); }
+    }
+    var off = G.off, adj = G.adj, aw = G.aw;
+    while (size > 0) {
+      var kk = hk[0], x = pop();
+      if (kk > d[x]) continue;
+      G.reached[nr++] = x;
+      if (kk > limit) continue;
+      for (var e = off[x], E = off[x + 1]; e < E; e++) {
+        var y = adj[e], nk = kk + aw[e];
+        if (nk < d[y] && nk <= limit * 1.0001) { d[y] = nk; push(y, nk); }
+      }
+    }
+    return nr;
+  }
+  function demand(buf, nd, order) {
+    var o = 4, D = { n: nd }, types = { edge: Int32Array, cnode: Int32Array, hex: Int32Array, nas: Uint8Array, kol: Uint8Array, core: Uint8Array, iso: Uint8Array };
+    order.forEach(function (k) { var T = types[k] || Float32Array; D[k] = new T(buf, o, nd); o += nd * T.BYTES_PER_ELEMENT; });
+    return D;
+  }
+  function csrIndex(keys, nkeys) {
+    var off = new Int32Array(nkeys + 1), i, n = keys.length;
+    for (i = 0; i < n; i++) if (keys[i] >= 0) off[keys[i] + 1]++;
+    for (i = 0; i < nkeys; i++) off[i + 1] += off[i];
+    var idx = new Int32Array(off[nkeys]), f = off.slice(0, nkeys);
+    for (i = 0; i < n; i++) if (keys[i] >= 0) idx[f[keys[i]]++] = i;
+    return { off: off, idx: idx };
+  }
+  function create(data) {
+    var meta = data.meta, W = graph(b64buf(data.walk.b64), false), C = graph(b64buf(data.car.b64), true);
+    var D = demand(b64buf(data.demand.b64), meta.n_demand, meta.demand_order);
+    var F = data.facilities, nd = D.n;
+    var edgeDem = csrIndex(D.edge, W.m), nodeDem = csrIndex(D.cnode, C.n);
+    var cats = {}; meta.kategorije.forEach(function (c) { cats[c.id] = c; });
+    var S = { meta: meta, W: W, C: C, D: D, F: F, cats: cats, edgeDem: edgeDem, nodeDem: nodeDem, cache: {} };
+
+    S.facilities = function (cat, own) {
+      return F.filter(function (f) { return f.k === cat && (own === 'sve' || f.o === own); });
+    };
+    // trenutna udaljenost (m) ili vreme (min) za svaku zgradu potražnje
+    S.current = function (cat, mode, own) {
+      var key = cat + '|' + mode + '|' + own;
+      if (S.cache[key]) return S.cache[key];
+      var fs = S.facilities(cat, own), res = { node: null, dem: new Float32Array(nd).fill(Infinity), count: fs.length };
+      if (!fs.length) { S.cache[key] = res; return res; }
+      var init = [], same = {}, i;
+      if (mode === 'walk') {
+        fs.forEach(function (f) {
+          f.w.forEach(function (a) {
+            var e = a[0], ou = a[1], ov = a[2], pp = a[3];
+            init.push(W.u[e], ou + pp, W.v[e], ov + pp);
+            (same[e] = same[e] || []).push(ou, pp);
+          });
+        });
+        var nr = dijkstra(W, init, 8000), d = W.dist, out = res.dem;
+        for (i = 0; i < nd; i++) {
+          var e = D.edge[i], best = Math.min(d[W.u[e]] + D.offu[i], d[W.v[e]] + D.offv[i]);
+          var s = same[e];
+          if (s) for (var j = 0; j < s.length; j += 2) { var c = Math.abs(D.offu[i] - s[j]) + s[j + 1]; if (c < best) best = c; }
+          out[i] = best + D.perp[i];
+        }
+        res.node = new Float32Array(d);
+      } else {
+        fs.forEach(function (f) { f.c.forEach(function (x) { init.push(x, 0); }); });
+        dijkstra(C, init, 45);
+        var t = C.dist;
+        for (i = 0; i < nd; i++) res.dem[i] = t[D.cnode[i]];
+        res.node = new Float32Array(t);
+      }
+      S.cache[key] = res; return res;
+    };
+    // težine ciljne grupe po zgradi (samo jezgro)
+    S.weights = function (group, variant, ageVar) {
+      var p = D[{ V1: 'p1', V2: 'p2', V3: 'p3' }[variant]], sh = (ageVar === 'B' ? meta.udeli_B : meta.udeli)[group];
+      var child = /^(deca|mladi)/.test(group), w = new Float32Array(nd);
+      for (var i = 0; i < nd; i++) { if (!D.core[i]) continue; if (child && D.kol[i]) continue; w[i] = p[i] * (sh ? sh[D.nas[i]] : 1); }
+      return w;
+    };
+    S.indicators = function (dist, w, thr) {
+      var W0 = 0, inn = 0, unk = 0, sw = 0, sd = 0, i, arr = [];
+      for (i = 0; i < nd; i++) {
+        var wi = w[i]; if (!(wi > 0)) continue;
+        W0 += wi; var x = dist[i];
+        if (!isFinite(x)) { unk += wi; continue; }
+        if (x <= thr) inn += wi;
+        sw += wi; sd += wi * x; arr.push(i);
+      }
+      arr.sort(function (a, b) { return dist[a] - dist[b]; });
+      var cum = 0, p90 = NaN, target = 0.9 * sw;
+      for (var k = 0; k < arr.length; k++) { cum += w[arr[k]]; if (cum >= target) { p90 = dist[arr[k]]; break; } }
+      return { ukupno: W0, unutar: inn, van: W0 - inn - unk, nepoznato: unk, udeo: W0 ? inn / W0 : NaN, prosek: sw ? sd / sw : NaN, p90: p90 };
+    };
+    // kandidat: vraća listu [indeks zgrade, udaljenost] do granice limit
+    S.candWalk = function (init, same, limit) {
+      var nr = dijkstra(W, init, limit), d = W.dist, out = [], stamp = S._stamp || (S._stamp = new Int32Array(W.m)), tag = (S._tag = (S._tag || 0) + 1);
+      for (var r = 0; r < nr; r++) {
+        var x = W.reached[r];
+        for (var a = W.off[x], A = W.off[x + 1]; a < A; a++) {
+          var e = W.ae[a]; if (stamp[e] === tag) continue; stamp[e] = tag;
+          for (var q = edgeDem.off[e], Q = edgeDem.off[e + 1]; q < Q; q++) {
+            var i = edgeDem.idx[q], best = Math.min(d[W.u[e]] + D.offu[i], d[W.v[e]] + D.offv[i]);
+            if (same && same.e === e) { var c = Math.abs(D.offu[i] - same.s); if (c < best) best = c; }
+            best += D.perp[i];
+            if (best <= limit) out.push(i, best);
+          }
+        }
+      }
+      if (same && stamp[same.e] !== tag) {
+        for (var q2 = edgeDem.off[same.e], Q2 = edgeDem.off[same.e + 1]; q2 < Q2; q2++) {
+          var i2 = edgeDem.idx[q2], c2 = Math.abs(D.offu[i2] - same.s) + D.perp[i2];
+          if (c2 <= limit) out.push(i2, c2);
+        }
+      }
+      return out;
+    };
+    S.candCar = function (node, limit) {
+      var nr = dijkstra(C, [node, 0], limit), t = C.dist, out = [];
+      for (var r = 0; r < nr; r++) {
+        var x = C.reached[r]; if (t[x] > limit) continue;
+        for (var q = nodeDem.off[x], Q = nodeDem.off[x + 1]; q < Q; q++) out.push(nodeDem.idx[q], t[x]);
+      }
+      return out;
+    };
+    S.candidateList = function (spec, mode, limit) {
+      if (mode === 'walk') {
+        if (spec.edge != null) {
+          var e = spec.edge, L = W.w[e], s = spec.frac * L;
+          return S.candWalk([W.u[e], s, W.v[e], L - s], { e: e, s: s }, limit);
+        }
+        return S.candWalk([spec.wnode, 0], null, limit);
+      }
+      return S.candCar(spec.cnode, limit);
+    };
+    // efekat jednog kandidata u odnosu na zadato stanje cur
+    S.effect = function (list, cur, w, thr) {
+      var add = 0, red = 0, over = 0, catchW = 0, excess = 0;
+      for (var k = 0; k < list.length; k += 2) {
+        var i = list[k], d = list[k + 1], wi = w[i]; if (!(wi > 0)) continue;
+        var c = cur[i];
+        if (d <= thr) { catchW += wi; if (c <= thr) over += wi; else add += wi; }
+        if (d < c) {
+          var cc = isFinite(c) ? c : 3 * thr;
+          red += wi * (cc - d);
+          excess += wi * (Math.max(0, cc - thr) - Math.max(0, Math.min(cc, d) - thr));
+        }
+      }
+      return { dodatno: add, smanjenje: red, preklapanje: catchW ? over / catchW : 0, obuhvat: catchW, visak: excess };
+    };
+    S.apply = function (list, cur) {
+      var nxt = new Float32Array(cur);
+      for (var k = 0; k < list.length; k += 2) if (list[k + 1] < nxt[list[k]]) nxt[list[k]] = list[k + 1];
+      return nxt;
+    };
+    // pohlepni izbor k lokacija sa korekcijom preklapanja
+    S.greedy = function (cands, k, cur, w, thr, objective) {
+      var chosen = [], state = cur;
+      for (var r = 0; r < k; r++) {
+        var best = -1, bestV = 0, bestE = null;
+        for (var c = 0; c < cands.length; c++) {
+          if (chosen.indexOf(c) >= 0) continue;
+          var e = S.effect(cands[c].list, state, w, thr), v = objective === 'najlosiji' ? e.visak : e.dodatno;
+          if (v > bestV) { bestV = v; best = c; bestE = e; }
+        }
+        if (best < 0) break;
+        chosen.push(best); state = S.apply(cands[best].list, state);
+        cands[best].uzPrethodne = bestE;
+      }
+      return { chosen: chosen, state: state };
+    };
+    return S;
+  }
+  return { create: create, dijkstra: dijkstra, b64buf: b64buf };
+})();
+if (typeof module !== 'undefined') module.exports = Planer;
+
+</script>
+<script>
+{
+const $ = s => document.querySelector(s), $$ = s => Array.from(document.querySelectorAll(s));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = (x, d = 0) => isFinite(x) ? x.toLocaleString('sr-Latn-RS', { maximumFractionDigits: d, minimumFractionDigits: d }) : 'nema';
+const pct = x => isFinite(x) ? fmt(x * 100, 0) + '%' : 'nema';
+const GROUP = { ukupno: 'svi stanovnici', deca_0_6: 'deca 0 do 6', deca_7_14: 'deca 7 do 14', mladi_15_18: 'mladi 15 do 18', deca_0_14: 'deca 0 do 14', mladi_7_18: 'mladi 7 do 18', stariji_65: 'stariji od 65', odrasli_18: 'odrasli 18+' };
+const WEAK = { predskolska: 'U OSM nedostaju poznati vrtići (npr. „Maštaonica”, „Srna”). Niska dostupnost može biti posledica nepotpunih podataka.', igraliste: 'Igrališta su u OSM verovatno nepotpuna.', kultura_zajednica: 'U jezgru nema nijednog ovakvog sadržaja u OSM. Ne tumačiti kao nedostatak usluge bez provere.', socijalna_zastita: 'U jezgru nema nijednog ovakvog sadržaja u OSM. Ne tumačiti kao nedostatak usluge bez provere.' };
+const st = { view: 'posle', cat: null, mode: 'walk', thr: null, variant: 'V2', own: 'sve', age: 'A', click: null, cands: [], zone: null, multi: false, mset: 'javno', mview: 'count', mweak: false, wts: {} };
+let S, map, data, pal, hexC = [], cur = null, wCur = null;
+// boje novih lokacija: jasno odvojene od plave i narandžasto-crvene palete udaljenosti
+const CAND_COL = ['#12a150', '#8a3ffc', '#009d9a', '#d02670', '#b28600', '#6d4c41'];
+const PLACES = [['Borča', 20.452, 44.884], ['Ovča', 20.535, 44.893], ['Krnjača', 20.487, 44.845], ['Kotež', 20.467, 44.851], ['Reva', 20.535, 44.853], ['Padinska Skela', 20.427, 44.955]];
+
+// ---------- paleta ----------
+function dark() { const a = document.documentElement.getAttribute('data-theme'); return a ? a === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; }
+function palette() {
+  const d = dark();
+  return d ? { bg: '#0e1220', water: '#16304a', unit: '#59617a', core: '#e8ebf5', bld: '#2a2f40', kol: '#6e5a9e', cls: ['#3d8ff0', '#9cc8f7', '#f2a27e', '#e8604a', '#ff8f87'], unk: '#5d6375', out: '#3a4052', hex: ['#4a2416', '#7a3418', '#b14a1f', '#e0662d', '#ffa36e'], fac: '#ffffff', facS: '#0e1220', grid: '#9aa1b5' }
+           : { bg: '#f5f5f1', water: '#cfe0ef', unit: '#8a90a0', core: '#0b0d12', bld: '#dcddd8', kol: '#b9a8e0', cls: ['#1757ac', '#6aabf1', '#f4a37c', '#e2583e', '#8e1b1f'], unk: '#a5a7ad', out: '#c9cbcf', hex: ['#fde3d4', '#f9b896', '#f08a5d', '#d9562f', '#9e2a14'], fac: '#0b0d12', facS: '#ffffff', grid: '#3b4252' };
+}
+const CLS_LBL = ['do pola praga', 'do praga', 'do 1,5 praga', 'do dvostrukog praga', 'preko dvostrukog praga'];
+const cls = r => !isFinite(r) ? -1 : r <= .5 ? 0 : r <= 1 ? 1 : r <= 1.5 ? 2 : r <= 2 ? 3 : 4;
+
+// ---------- učitavanje ----------
+const FILES = ['meta', 'walk', 'car', 'demand', 'facilities', 'w2c', 'edges', 'buildings', 'hex', 'grid', 'water', 'units'];
+async function load() {
+  let done = 0, bytes = 0;
+  const get = async n => {
+    const r = await fetch('data/' + n + '.json'); if (!r.ok) throw new Error(n);
+    const rd = r.body.getReader(), parts = [];
+    for (;;) { const { done: dn, value } = await rd.read(); if (dn) break; parts.push(value); bytes += value.length; $('#loadTxt').textContent = done + ' od ' + FILES.length + ' fajlova · ' + fmt(bytes / 1e6, 1) + ' MB'; }
+    const txt = await new Blob(parts).text(); done++; return JSON.parse(txt);
+  };
+  const out = {}; await Promise.all(FILES.map(async n => { out[n] = await get(n); }));
+  $('#loadTxt').textContent = 'Priprema mreže…';
+  return out;
+}
+// tačka u poligonu (parni broj preseka), za ograničenje PRIKAZA na jezgro; proračun koristi celu mrežu i sve sadržaje
+let coreRings = null;
+function inCore(lon, lat) {
+  if (!coreRings) { const f = data.units.features.find(f => f.properties.naziv === 'Jezgro obuhvata'); coreRings = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates; }
+  let inside = false;
+  coreRings.forEach(poly => poly.forEach(r => { for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, yi] = r[i], [xj, yj] = r[j]; if ((yi > lat) !== (yj > lat) && lon < (xj - xi) * (lat - yi) / (yj - yi) + xi) inside = !inside; } }));
+  return inside;
+}
+const ringMid = r => { let x = 0, y = 0, n = r.length - 1 || 1; for (let i = 0; i < n; i++) { x += r[i][0]; y += r[i][1]; } return [x / n, y / n]; };
+function tagCore() {
+  data.edges.features.forEach(f => { const c = f.geometry.coordinates, m = c[Math.floor(c.length / 2)], a = c[0], b = c[c.length - 1]; f.properties.in = inCore(m[0], m[1]) && (inCore(a[0], a[1]) || inCore(b[0], b[1])) ? 1 : 0; });
+  data.hex.features.forEach(f => { const m = ringMid(f.geometry.coordinates[0]); f.properties.in = inCore(m[0], m[1]) ? 1 : 0; });
+}
+function buildingsGeo(b) {
+  const o = b.o, s = b.s, f = [];
+  b.b.forEach((r, k) => {
+    let x = r[2], y = r[3]; const ring = [[o[0] + x * s, o[1] + y * s]];
+    for (let i = 4; i < r.length; i += 2) { x += r[i]; y += r[i + 1]; ring.push([o[0] + x * s, o[1] + y * s]); }
+    ring.push(ring[0]);
+    const m = ringMid(ring);
+    f.push({ type: 'Feature', id: r[0] >= 0 ? r[0] : 1000000 + k, properties: { d: r[0], c: r[1], in: inCore(m[0], m[1]) ? 1 : 0 }, geometry: { type: 'Polygon', coordinates: [ring] } });
+  });
+  return { type: 'FeatureCollection', features: f };
+}
+
+// ---------- karta ----------
+function initMap() {
+  pal = palette();
+  map = new maplibregl.Map({ container: 'map', style: { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': pal.bg } }] }, center: [20.49, 44.872], zoom: 12.2, minZoom: 10, maxZoom: 18, attributionControl: false, dragRotate: false });
+  map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+  map.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: '© OpenStreetMap saradnici (ODbL) · RZS, Popis 2022' }), 'bottom-right');
+  map.on('load', () => {
+    tagCore();
+    const add = (id, d) => map.addSource(id, { type: 'geojson', data: d });
+    add('water', data.water); add('units', data.units); add('grid', data.grid); add('hex', data.hex); add('edges', data.edges);
+    add('bld', buildingsGeo(data.buildings)); add('fac', { type: 'FeatureCollection', features: [] }); add('zone', { type: 'FeatureCollection', features: [] });
+    map.addLayer({ id: 'water', type: 'fill', source: 'water', paint: { 'fill-color': pal.water } });
+    map.addLayer({ id: 'hex', type: 'fill', source: 'hex', filter: ['==', ['get', 'in'], 1], paint: { 'fill-color': hexColor(), 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 11, .78, 14.2, .42, 15.5, 0] } });
+    map.addLayer({ id: 'grid', type: 'line', source: 'grid', layout: { visibility: 'none' }, paint: { 'line-color': pal.grid, 'line-width': 1.2, 'line-dasharray': [3, 2] } });
+    map.addLayer({ id: 'units', type: 'line', source: 'units', filter: ['!=', ['get', 'naziv'], 'Jezgro obuhvata'], paint: { 'line-color': pal.unit, 'line-width': .8, 'line-dasharray': [2, 2] } });
+    map.addLayer({ id: 'core', type: 'line', source: 'units', filter: ['==', ['get', 'naziv'], 'Jezgro obuhvata'], paint: { 'line-color': pal.core, 'line-width': 1.8 } });
+    map.addLayer({ id: 'bld', type: 'fill', source: 'bld', minzoom: 13, paint: { 'fill-color': bldColor(), 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 13, 0, 14.2, .9] } });
+    map.addLayer({ id: 'edges', type: 'line', source: 'edges', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': edgeColor(), 'line-width': ['interpolate', ['linear'], ['zoom'], 11, .7, 13, 1.6, 15, 3, 17, 6], 'line-opacity': .92 } });
+    map.addLayer({ id: 'fac', type: 'circle', source: 'fac', filter: ['==', ['get', 'in'], 1], paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 3.5, 15, 7], 'circle-color': ['match', ['get', 'o'], 'privatno', pal.facS, pal.fac], 'circle-stroke-color': ['match', ['get', 'o'], 'privatno', pal.fac, pal.facS], 'circle-stroke-width': 1.6 } });
+    map.addLayer({ id: 'zone', type: 'line', source: 'zone', paint: { 'line-color': '#f47230', 'line-width': 2, 'line-dasharray': [2, 1] } });
+    PLACES.forEach(p => placeLabel(p[0], p[1], p[2], ''));
+    placeLabel('Dunav', 20.44, 44.835, 'river');
+    bindMap(); recompute(); $('#load').remove();
+  });
+}
+function placeLabel(t, lon, lat, c) { const e = document.createElement('div'); e.className = 'place ' + c; e.textContent = t; new maplibregl.Marker({ element: e }).setLngLat([lon, lat]).addTo(map); }
+const candMatch = () => CAND_COL.flatMap((c, i) => [10 + i, c]);
+const edgeColor = () => ['case', ['!=', ['get', 'in'], 1], pal.out, ['match', ['coalesce', ['feature-state', 'r'], -1], 0, pal.cls[0], 1, pal.cls[1], 2, pal.cls[2], 3, pal.cls[3], 4, pal.cls[4], ...candMatch(), pal.unk]];
+const bldColor = () => ['case', ['==', ['get', 'c'], 1], ['match', ['coalesce', ['feature-state', 'r'], -1], 0, pal.cls[0], 1, pal.cls[1], 2, pal.cls[2], 3, pal.cls[3], 4, pal.cls[4], ...candMatch(), pal.bld], ['==', ['get', 'c'], 3], pal.kol, pal.bld];
+const hexColor = () => ['match', ['coalesce', ['feature-state', 'q'], -1], 0, pal.hex[0], 1, pal.hex[1], 2, pal.hex[2], 3, pal.hex[3], 4, pal.hex[4], 'rgba(0,0,0,0)'];
+function repaint() {
+  pal = palette(); if (!map || !map.getLayer('edges')) return;
+  map.setPaintProperty('bg', 'background-color', pal.bg); map.setPaintProperty('water', 'fill-color', pal.water);
+  map.setPaintProperty('edges', 'line-color', edgeColor()); map.setPaintProperty('bld', 'fill-color', bldColor()); map.setPaintProperty('hex', 'fill-color', hexColor());
+  map.setPaintProperty('units', 'line-color', pal.unit); map.setPaintProperty('core', 'line-color', pal.core); map.setPaintProperty('grid', 'line-color', pal.grid);
+  map.setPaintProperty('fac', 'circle-color', ['match', ['get', 'o'], 'privatno', pal.facS, pal.fac]); map.setPaintProperty('fac', 'circle-stroke-color', ['match', ['get', 'o'], 'privatno', pal.fac, pal.facS]);
+  legend();
+}
+
+// ---------- parametri ----------
+function catObj() { return st.cat ? S.cats[st.cat] : null; }
+function defThr(c, mode) { return mode === 'walk' ? c.prag_pesacenje_m : c.prag_automobil_min; }
+function thrRange() { return st.mode === 'walk' ? { min: 100, max: 4000, step: 50 } : { min: 1, max: 30, step: .5 }; }
+function thrTxt(x, mode = st.mode) { return mode === 'walk' ? fmt(x) + ' m' : fmt(x, x % 1 ? 1 : 0) + ' min'; }
+function syncControls() {
+  const c = catObj(); if (!c) return; if (!c.prag_pesacenje_m && st.mode === 'walk') st.mode = 'car';
+  $('#cat').value = st.cat; $('#own').value = st.own; $('#age').value = st.age;
+  $$('#mode button').forEach(b => { b.setAttribute('aria-pressed', b.dataset.v === st.mode); b.disabled = b.dataset.v === 'walk' && !c.prag_pesacenje_m; });
+  if (st.thr == null) st.thr = defThr(c, st.mode);
+  const r = thrRange(), el = $('#thr'); el.min = r.min; el.max = r.max; el.step = r.step; el.value = st.thr;
+  $('#thrV').textContent = thrTxt(st.thr);
+  $('#thrSrc').textContent = st.thr === defThr(c, st.mode) ? 'ilustrativna vrednost' : 'korisnička vrednost';
+}
+
+// ---------- glavni proračun ----------
+function recompute() {
+  if (!st.cat) { emptyState(); return; }
+  syncControls();
+  const c = catObj();
+  cur = S.current(st.cat, st.mode, st.own);
+  wCur = S.weights(c.ciljna_grupa, st.variant, st.age);
+  const I = S.indicators(cur.dem, wCur, st.thr);
+  showIndicators(I, c, cur.count);
+  showFacilities();
+  refreshCands();
+  legend();
+}
+// stanje pre izbora kategorije: neutralna karta, bez pokazatelja
+function emptyState() {
+  cur = null; wCur = null;
+  $('#kpi').textContent = '–'; $('#kpiBar').style.width = '0';
+  $('#kpiTxt').textContent = 'Izaberi kategoriju sadržaja';
+  $('#ind').innerHTML = ''; $('#quality').innerHTML = '';
+  if (map && map.getSource('fac')) { map.getSource('fac').setData({ type: 'FeatureCollection', features: [] }); ['edges', 'bld'].forEach(x => map.removeFeatureState({ source: x })); if (!st.multi) map.removeFeatureState({ source: 'hex' }); }
+  const L = $('#legend'); if (L) L.innerHTML = '<div class="t">Izaberi kategoriju sadržaja</div><div class="s" style="margin:0">Karta tada prikazuje udaljenost do najbližeg sadržaja.</div>';
+}
+function showIndicators(I, c, n) {
+  $('#kpi').textContent = pct(I.udeo); $('#kpiBar').style.width = (I.udeo * 100 || 0) + '%';
+  $('#kpiTxt').textContent = GROUP[c.ciljna_grupa] + ' u okviru ' + thrTxt(st.thr) + (st.mode === 'walk' ? ' pešice' : ' vožnje');
+  const u = st.mode === 'walk' ? ' m' : ' min', d = st.mode === 'walk' ? 0 : 1;
+  const rows = [
+    ['Ciljna grupa u jezgru (model)', fmt(I.ukupno)],
+    ['U okviru praga', fmt(I.unutar)],
+    ['Van praga', fmt(I.van) + ' (' + pct(I.van / I.ukupno) + ')'],
+    ['Prosečna udaljenost, ponderisana', fmt(I.prosek, d) + u],
+    ['Najlošije opsluženih 10% je dalje od', fmt(I.p90, d) + u],
+    ['Nedostupno u mreži', fmt(I.nepoznato)],
+    ['Sadržaja u analizi (OSM)', fmt(n)],
+  ];
+  $('#ind').innerHTML = rows.map(r => '<tr><td>' + esc(r[0]) + '</td><td>' + esc(r[1]) + '</td></tr>').join('');
+  let q = '';
+  if (WEAK[st.cat]) q = '<div class="warn">' + esc(WEAK[st.cat]) + '</div>' + q;
+  if (st.own !== 'sve') q += '<div class="note">Filtrirano po vlasništvu: većina sadržaja ima nepoznato vlasništvo i zato je izostavljena.</div>';
+  $('#quality').innerHTML = q;
+}
+// vrednost ulice iz čvorova (N) i lokacija koja je daje (O), za pre ili posle novih lokacija
+let ownerOut = -1;
+function edgeVal(e, N = cur.node, O = null) {
+  const G = S.W, a = G.u[e], b = G.v[e]; ownerOut = -1; if (!N) return Infinity;
+  if (st.mode === 'walk') { const na = N[a], nb = N[b], m1 = Math.min(na, nb); if (O) ownerOut = O[na <= nb ? a : b]; return Math.min(m1 + G.w[e] / 2, Math.max(na, nb)); }
+  const ca = data.w2cA[a], cb = data.w2cA[b], ta = ca >= 0 ? N[ca] : Infinity, tb = cb >= 0 ? N[cb] : Infinity;
+  if (O) ownerOut = ta <= tb ? (ca >= 0 ? O[ca] : -1) : (cb >= 0 ? O[cb] : -1);
+  return Math.min(ta, tb);
+}
+// ulica ili zgrada koja sa novom lokacijom prelazi u prag dobija boju te lokacije (r = 10 + broj lokacije)
+function paintEdges(A) {
+  const thr = st.thr;
+  data.edges.features.forEach(f => {
+    const vb = edgeVal(f.id); let r = cls(vb / thr);
+    if (A) { const va = edgeVal(f.id, A.node, A.owner), ow = ownerOut; r = vb > thr && va <= thr && ow >= 0 ? 10 + ow : cls(va / thr); }
+    map.setFeatureState({ source: 'edges', id: f.id }, { r });
+  });
+}
+function paintBuildings(A) {
+  const d = cur.dem, thr = st.thr;
+  for (let i = 0; i < S.D.n; i++) if (S.D.core[i]) {
+    let r = cls(d[i] / thr);
+    if (A) r = d[i] > thr && A.dem[i] <= thr && A.bOwner[i] >= 0 ? 10 + A.bOwner[i] : cls(A.dem[i] / thr);
+    map.setFeatureState({ source: 'bld', id: i }, { r });
+  }
+}
+function paintMapState() {
+  if (!cur || !map) return;
+  const A = st.cands.length && st.view === 'posle' ? st.after : null;
+  paintEdges(A); paintBuildings(A); if (!st.multi) paintHex(A ? A.dem : cur.dem);
+  $('#viewSw').hidden = !st.cands.length;
+  $$('#viewSw button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === st.view));
+}
+let hexBreaks = [];
+function niceBreaks(vals) {
+  const v = vals.filter(x => x > .5).sort((a, b) => a - b); if (!v.length) return [1, 2, 3, 4];
+  const q = p => v[Math.min(v.length - 1, Math.floor(p * v.length))], r2 = x => { const k = Math.pow(10, Math.floor(Math.log10(Math.max(x, 1)))); return Math.max(1, Math.round(x / k) * k); };
+  const b = [r2(q(.2)), r2(q(.45)), r2(q(.7)), r2(q(.9))]; for (let i = 1; i < 4; i++) if (b[i] <= b[i - 1]) b[i] = b[i - 1] + 1; return b;
+}
+function paintHex(d = cur.dem) {
+  const H = data.hex.features.length, tot = new Float64Array(H), un = new Float64Array(H), base = new Float64Array(H), d0 = cur.dem, w = wCur;
+  for (let i = 0; i < S.D.n; i++) { const wi = w[i]; if (!(wi > 0)) continue; const h = S.D.hex[i]; tot[h] += wi; if (!(d[i] <= st.thr)) un[h] += wi; if (!(d0[i] <= st.thr)) base[h] += wi; }
+  hexBreaks = niceBreaks(Array.from(base));
+  hexC = Array.from(base);
+  for (let h = 0; h < H; h++) { const u = un[h]; const q = u <= .5 ? -1 : u < hexBreaks[0] ? 0 : u < hexBreaks[1] ? 1 : u < hexBreaks[2] ? 2 : u < hexBreaks[3] ? 3 : 4; map.setFeatureState({ source: 'hex', id: h }, { q: q, t: tot[h], u: u }); }
+}
+function showFacilities() {
+  const fs = S.facilities(st.cat, st.own);
+  map.getSource('fac').setData({ type: 'FeatureCollection', features: fs.map(f => ({ type: 'Feature', properties: { n: f.n, o: f.o, id: f.id, z: f.z, in: inCore(f.ll[0], f.ll[1]) ? 1 : 0 }, geometry: { type: 'Point', coordinates: f.ll } })) });
+}
+function legend() {
+  const L = $('#legend'); if (!L) return;
+  if (!st.cat && !st.multi) { emptyState(); return; }
+  let h = '';
+  if (st.multi) {
+    const lab = st.mview === 'count' ? ['bez kategorija van praga', '1 kategorija', '2 kategorije', '3 ili 4', '5 i više'] : ['do 0,1', '0,1 do 0,25', '0,25 do 0,4', '0,4 do 0,6', 'preko 0,6'];
+    h += '<div class="t">' + (st.mview === 'count' ? 'Prosečan broj kategorija van praga' : 'Ponderisani indeks nedostatka (0 do 1)') + '</div>';
+    h += lab.map((t, i) => '<div class="r"><span class="sw" style="background:' + pal.hex[i] + '"></span>' + esc(t) + '</div>').join('');
+  } else {
+    const T = st.thr ?? defThr(catObj(), st.mode); if (!(T > 0)) return;
+    const un = st.mode === 'walk' ? ' m' : ' min', v = x => fmt(x, st.mode === 'walk' || x % 1 === 0 ? 0 : 1);
+    const dl = ['do ' + v(T / 2) + un, v(T / 2) + ' do ' + v(T) + un, v(T) + ' do ' + v(1.5 * T) + un, v(1.5 * T) + ' do ' + v(2 * T) + un, 'preko ' + v(2 * T) + un];
+    const row = i => '<div class="r"><span class="sw" style="background:' + pal.cls[i] + '"></span>' + esc(dl[i]) + '</div>';
+    h += '<div class="t">' + (st.mode === 'walk' ? 'Pešačka udaljenost' : 'Vreme vožnje') + ' do najbližeg sadržaja: ' + esc(catObj().naziv.toLowerCase()) + '</div>';
+    h += '<div class="s">u okviru praga od ' + esc(thrTxt(T)) + '</div>' + row(0) + row(1);
+    h += '<div class="s">van praga</div>' + row(2) + row(3) + row(4);
+    h += '<div class="r"><span class="sw" style="background:' + pal.unk + '"></span>nema veze sa mrežom</div>';
+  }
+  h += '<div class="r" style="margin-top:6px"><span class="sw" style="height:10px;width:10px;border-radius:50%;background:' + pal.fac + ';box-shadow:0 0 0 1.5px ' + pal.facS + '"></span>postojeći sadržaj (OSM)</div>';
+  L.innerHTML = h;
+}
+
+// ---------- kandidati ----------
+function nearestEdge(lon, lat) {
+  const k = Math.cos(44.87 * Math.PI / 180) * 111320, kl = 110540, px = lon * k, py = lat * kl;
+  let best = Infinity, be = -1, bf = 0;
+  data.edges.features.forEach(f => {
+    const c = f.geometry.coordinates; let acc = 0, L = 0; const seg = [];
+    for (let i = 1; i < c.length; i++) { const dx = (c[i][0] - c[i - 1][0]) * k, dy = (c[i][1] - c[i - 1][1]) * kl, l = Math.hypot(dx, dy); seg.push(l); L += l; }
+    for (let i = 1; i < c.length; i++) {
+      const ax = c[i - 1][0] * k, ay = c[i - 1][1] * kl, bx = c[i][0] * k, by = c[i][1] * kl, dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+      let t = l2 ? ((px - ax) * dx + (py - ay) * dy) / l2 : 0; t = Math.max(0, Math.min(1, t));
+      const d = Math.hypot(px - ax - t * dx, py - ay - t * dy);
+      if (d < best) { best = d; be = f.id; bf = L ? (acc + t * seg[i - 1]) / L : 0; }
+      acc += seg[i - 1];
+    }
+  });
+  return { edge: be, frac: bf, dist: best };
+}
+function nearestNode(G, lon, lat) { let b = Infinity, bi = -1; const k = Math.cos(44.87 * Math.PI / 180); for (let i = 0; i < G.n; i++) { const dx = (G.ll[2 * i] - lon) * k, dy = G.ll[2 * i + 1] - lat, d = dx * dx + dy * dy; if (d < b) { b = d; bi = i; } } return bi; }
+function addCandidate(lon, lat, src, spec) {
+  if (st.cands.length >= 6) { hint('Najviše 6 lokacija istovremeno.', 2500); return; }
+  const cand = { lon, lat, src, spec: spec || {}, marker: null };
+  if (!spec) { const ne = nearestEdge(lon, lat); cand.spec.edge = ne.edge; cand.spec.frac = ne.frac; cand.spec.snap = ne.dist; cand.spec.cnode = nearestNode(S.C, lon, lat); }
+  st.cands.push(cand); drawMarkers(); refreshCands();
+}
+function drawMarkers() {
+  st.cands.forEach((c, i) => {
+    if (c.marker) c.marker.remove();
+    const e = document.createElement('div'); e.className = 'mk'; e.style.background = CAND_COL[i % CAND_COL.length]; e.textContent = i + 1;
+    e.title = (c.src === 'sistem' ? 'Predlog sistema ' : 'Korisnička lokacija ') + (i + 1);
+    c.marker = new maplibregl.Marker({ element: e }).setLngLat([c.lon, c.lat]).addTo(map);
+  });
+}
+function candSpec(c) { return st.mode === 'walk' ? (c.spec.edge != null ? { edge: c.spec.edge, frac: c.spec.frac } : { wnode: c.spec.wnode }) : { cnode: c.spec.cnode }; }
+function refreshCands() {
+  const box = $('#cands'), J = $('#joint');
+  if (!st.cands.length) { box.innerHTML = ''; J.innerHTML = ''; st.jointRes = null; st.after = null; paintMapState(); pushHistory(); return; }
+  const thr = st.thr, lim = thr * 2.5, base = cur.dem, wv = { V1: S.weights(catObj().ciljna_grupa, 'V1', st.age), V2: S.weights(catObj().ciljna_grupa, 'V2', st.age), V3: S.weights(catObj().ciljna_grupa, 'V3', st.age) };
+  let state = base, sumInd = 0;
+  const I0 = S.indicators(base, wCur, thr), u = st.mode === 'walk' ? ' m' : ' min', dd = st.mode === 'walk' ? 0 : 1;
+  const html = st.cands.map((c, i) => {
+    c.list = S.candidateList(candSpec(c), st.mode, lim);
+    c.nd = Float32Array.from(st.mode === 'walk' ? S.W.dist : S.C.dist);
+    const e0 = S.effect(c.list, base, wCur, thr), ej = S.effect(c.list, state, wCur, thr);
+    const after = S.apply(c.list, base), I1 = S.indicators(after, wCur, thr);
+    const stab = ['V1', 'V2', 'V3'].map(v => S.effect(c.list, base, wv[v], thr).dodatno);
+    sumInd += e0.dodatno; state = S.apply(c.list, state);
+    c.metrics = { dodatno_samostalno: e0.dodatno, dodatno_uz_prethodne: ej.dodatno, smanjenje_prosecne_udaljenosti: e0.smanjenje / I0.ukupno, p90_pre: I0.p90, p90_posle: I1.p90, preklapanje: e0.preklapanje, stabilnost_V1_V2_V3: stab };
+    const rows = [
+      ['Dodatno u pragu, samostalno', fmt(e0.dodatno)],
+      ['Dodatno uz prethodne lokacije', fmt(ej.dodatno)],
+      ['Smanjenje prosečne udaljenosti', fmt(e0.smanjenje / I0.ukupno, dd) + u],
+      ['Najlošijih 10%: pre i posle', fmt(I0.p90, dd) + ' → ' + fmt(I1.p90, dd) + u],
+      ['Već pokriveno u njenom dometu', pct(e0.preklapanje)],
+      ['Provera pretpostavke o stanovništvu', stabTxt(stab)],
+    ];
+    return '<details class="card" data-ci="' + i + '"' + (c.open ? ' open' : '') + '><summary><h3><span class="num" style="background:' + CAND_COL[i % CAND_COL.length] + '">' + (i + 1) + '</span>' + (c.src === 'sistem' ? 'Predlog sistema' : 'Korisnička lokacija') + '<span class="gain">+' + esc(fmt(ej.dodatno)) + ' u pragu</span><span class="sp" style="flex:1"></span><button class="tag" type="button" data-rm="' + i + '" style="cursor:pointer;background:none">ukloni</button></h3></summary><table>' + rows.map(r => '<tr><td>' + esc(r[0]) + '</td><td>' + esc(r[1]) + '</td></tr>').join('') + '</table></details>';
+  }).join('');
+  box.innerHTML = html;
+  const IJ = S.indicators(state, wCur, thr), joint = IJ.unutar - I0.unutar;
+  const node = Float32Array.from(cur.node), owner = new Int8Array(node.length).fill(-1), bOwner = new Int8Array(S.D.n).fill(-1), bBest = new Float32Array(S.D.n).fill(Infinity);
+  st.cands.forEach((c, k) => {
+    for (let j = 0; j < node.length; j++) if (c.nd[j] < node[j]) { node[j] = c.nd[j]; owner[j] = k; }
+    for (let q = 0; q < c.list.length; q += 2) { const i = c.list[q], v = c.list[q + 1]; if (v < bBest[i]) { bBest[i] = v; bOwner[i] = k; } }
+  });
+  st.after = { dem: state, node, owner, bOwner };
+  paintMapState();
+  st.jointRes = { pre: I0.udeo, posle: IJ.udeo, joint, sum: sumInd };
+  J.innerHTML = '<div class="joint"><span class="chip"><span class="dot d-sc"></span>korisnički scenario</span><div style="margin-top:6px">Udeo u okviru praga: <b>' + pct(I0.udeo) + ' → ' + pct(IJ.udeo) + '</b></div><div>Zajednički efekat svih lokacija: <b>+' + fmt(joint) + '</b></div><div class="note" style="margin-top:4px">Zbir samostalnih efekata je ' + fmt(sumInd) + '. Razlika od ' + fmt(Math.max(0, sumInd - joint)) + ' su ljudi koje bi pokrile dve ili više lokacija, pa se ne računaju dvaput.</div></div>';
+  $$('#cands details').forEach(d => d.addEventListener('toggle', () => { const c = st.cands[+d.dataset.ci]; if (c) c.open = d.open; }));
+  $$('[data-rm]').forEach(b => b.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); const i = +b.dataset.rm; st.cands[i].marker.remove(); st.cands.splice(i, 1); drawMarkers(); refreshCands(); }));
+  pushHistory();
+}
+let pool = null;
+function candidatePool() {
+  if (pool) return pool;
+  const k = Math.cos(44.87 * Math.PI / 180), cen = data.hex.features.map(f => { const r = f.geometry.coordinates[0]; let x = 0, y = 0; for (let i = 0; i < r.length - 1; i++) { x += r[i][0]; y += r[i][1]; } return [x / (r.length - 1), y / (r.length - 1)]; });
+  pool = cen.map(([lon, lat], h) => ({ h, lon, lat, wnode: nearestNode(S.W, lon, lat), cnode: nearestNode(S.C, lon, lat) }));
+  return pool;
+}
+async function suggest() {
+  if (!cur) { hint('Prvo izaberi kategoriju sadržaja.', 2500); return; }
+  hint('Računam predlog…');
+  await new Promise(r => setTimeout(r, 30));
+  const thr = st.thr, lim = thr * 2.5, P = candidatePool().filter(p => hexC[p.h] > .5);
+  st.cands.filter(c => c.src === 'sistem').forEach(c => c.marker.remove()); st.cands = st.cands.filter(c => c.src !== 'sistem');
+  let base = cur.dem; st.cands.forEach(c => { c.list = S.candidateList(candSpec(c), st.mode, lim); base = S.apply(c.list, base); });
+  const seen = new Set(), C = [];
+  P.forEach(p => { const key = st.mode === 'walk' ? p.wnode : p.cnode; if (seen.has(key)) return; seen.add(key); C.push({ p, list: S.candidateList(st.mode === 'walk' ? { wnode: p.wnode } : { cnode: p.cnode }, st.mode, lim) }); });
+  const g = S.greedy(C, +$('#k').value, base, wCur, thr, $('#obj').value);
+  g.chosen.forEach(i => { const p = C[i].p, n = st.mode === 'walk' ? S.W : S.C, node = st.mode === 'walk' ? p.wnode : p.cnode; st.cands.push({ lon: n.ll[2 * node], lat: n.ll[2 * node + 1], src: 'sistem', spec: { wnode: p.wnode, cnode: p.cnode }, marker: null }); });
+  drawMarkers(); refreshCands(); hint(g.chosen.length ? 'Predloženo ' + g.chosen.length + ' lokacija (pohlepni izbor sa korekcijom preklapanja).' : 'Nema lokacije koja poboljšava izabrani cilj.', 3500);
+}
+
+// ---------- zona ----------
+let zoneA = null;
+// udeo ciljne grupe u pragu za sve kategorije unutar maske (zgrade jezgra)
+function areaCats(inZ) {
+  const res = [];
+  S.meta.kategorije.forEach(c => {
+    const thr = c.id === st.cat ? st.thr : defThr(c, st.mode); if (!thr) return;
+    const r = S.current(c.id, st.mode, 'sve'), w = S.weights(c.ciljna_grupa, st.variant, st.age);
+    let W0 = 0, inn = 0; for (let i = 0; i < S.D.n; i++) if (inZ[i] && w[i] > 0) { W0 += w[i]; if (r.dem[i] <= thr) inn += w[i]; }
+    if (W0 > 0) res.push({ c, thr, s: inn / W0, W0, inn, weak: !!WEAK[c.id] || r.count === 0 });
+  });
+  return res.sort((a, b) => a.s - b.s);
+}
+function zoneResult(b) {
+  const [x0, y0, x1, y1] = b, inZ = new Uint8Array(S.D.n);
+  for (let i = 0; i < S.D.n; i++) { const lon = data.bLon[i], lat = data.bLat[i]; if (S.D.core[i] && lon >= x0 && lon <= x1 && lat >= y0 && lat <= y1) inZ[i] = 1; }
+  const res = areaCats(inZ);
+  const pop = (() => { const w = S.weights('ukupno', st.variant, st.age); let s = 0; for (let i = 0; i < S.D.n; i++) if (inZ[i]) s += w[i]; return s; })();
+  $('#zoneRes').innerHTML = '<div class="note">Stanovnika u zoni (model): <b>' + fmt(pop) + '</b>. Kategorije od najslabije dostupne:</div>' + res.map(r => '<div class="zrow' + (r.weak ? ' weak' : '') + '"><span>' + esc(r.c.naziv) + (r.weak ? ' (nedovoljno provereno)' : '') + '</span><span class="b"><i style="width:' + (r.s * 100).toFixed(1) + '%"></i></span><span class="p">' + pct(r.s) + '</span></div>').join('');
+  st.zoneRes = res.map(r => ({ kategorija: r.c.id, udeo_u_pragu: r.s, ciljna_grupa: r.W0, nedovoljno_provereno: r.weak }));
+}
+
+// osetljivost na model stanovništva: iste lokacije sa tri pravila raspodele (površina, spratnost, stanovi)
+function stabTxt(v) { const mx = Math.max(...v), mn = Math.min(...v); return mx < 1 ? 'bez efekta' : (mx - mn) / mx <= 0.15 ? 'stabilno' : 'zavisi od pretpostavke'; }
+// ---------- više kategorija ----------
+let multiExtra = { hex3: [], poNas: [] };
+function multiCats() { return S.meta.kategorije.filter(c => (st.mset === 'sve' || c.tip === st.mset) && defThr(c, st.mode) && (st.mweak || !(WEAK[c.id] || S.current(c.id, st.mode, 'sve').count === 0))); }
+function renderWeights() {
+  const cs = multiCats(); cs.forEach(c => { if (st.wts[c.id] == null) st.wts[c.id] = 1; });
+  $('#weights').innerHTML = cs.map(c => '<div class="wrow"><span>' + esc(c.naziv) + '</span><input type="number" min="0" max="5" step="0.5" value="' + st.wts[c.id] + '" data-w="' + c.id + '" aria-label="Težina ' + esc(c.naziv) + '"></div>').join('');
+  $$('[data-w]').forEach(i => i.addEventListener('change', () => { st.wts[i.dataset.w] = Math.max(0, +i.value || 0); if (st.multi) paintMulti(); }));
+}
+function paintMulti() {
+  const cs = multiCats(), n = S.D.n, cnt = new Float32Array(n), idx = new Float32Array(n);
+  let wsum = 0; cs.forEach(c => wsum += st.wts[c.id] ?? 1);
+  cs.forEach(c => { const r = S.current(c.id, st.mode, 'sve'), thr = defThr(c, st.mode), wt = st.wts[c.id] ?? 1; for (let i = 0; i < n; i++) if (!(r.dem[i] <= thr)) { cnt[i] += 1; idx[i] += wt; } });
+  const w = S.weights('ukupno', st.variant, st.age), H = data.hex.features.length, hs = new Float64Array(H), hc = new Float64Array(H), hi = new Float64Array(H);
+  const dist = [0, 0, 0, 0, 0], h3 = new Float64Array(H), nas = [[0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]]; let tot = 0;
+  for (let i = 0; i < n; i++) { const wi = w[i]; if (!(wi > 0)) continue; const h = S.D.hex[i]; hs[h] += wi; hc[h] += wi * cnt[i]; hi[h] += wi * (wsum ? idx[i] / wsum : 0); tot += wi; dist[Math.min(4, cnt[i] >= 5 ? 4 : cnt[i] >= 3 ? 3 : cnt[i])] += wi; nas[S.D.nas[i]][0] += wi; if (cnt[i] >= 3) { h3[h] += wi; nas[S.D.nas[i]][1] += wi; } }
+  multiExtra = { hex3: h3, poNas: nas.map((v, k) => ({ podrucje: NAS_LBL[k], udeo_posto: v[0] ? Math.round(v[1] / v[0] * 1000) / 10 : null, stanovnika_model: Math.round(v[0]) })).filter(r => r.stanovnika_model > 0) };
+  for (let h = 0; h < H; h++) {
+    let q = -1; if (hs[h] > 0) { if (st.mview === 'count') { const v = hc[h] / hs[h]; q = v < .5 ? 0 : v < 1.5 ? 1 : v < 2.5 ? 2 : v < 4.5 ? 3 : 4; } else { const v = hi[h] / hs[h]; q = v < .1 ? 0 : v < .25 ? 1 : v < .4 ? 2 : v < .6 ? 3 : 4; } }
+    map.setFeatureState({ source: 'hex', id: h }, { q });
+  }
+  $('#multiRes').innerHTML = '<div class="note">Uključeno kategorija: ' + cs.length + ', sa podrazumevanim pragovima za ' + (st.mode === 'walk' ? 'pešačenje' : 'automobil') + '. Stanovništvo jezgra (model) po broju kategorija van praga:</div>' +
+    ['nijedna', '1', '2', '3 ili 4', '5 i više'].map((t, i) => '<div class="zrow"><span>' + t + '</span><span class="b"><i style="width:' + (dist[i] / tot * 100).toFixed(1) + '%"></i></span><span class="p">' + pct(dist[i] / tot) + '</span></div>').join('');
+  st.multiRes = { kategorije: cs.map(c => c.id), tezine: Object.fromEntries(cs.map(c => [c.id, st.wts[c.id] ?? 1])), udeo_stanovnistva_po_broju_van_praga: dist.map(x => x / tot) };
+  legend();
+}
+
+// ---------- događaji ----------
+function hint(t, ms) { const h = $('#hint'); h.textContent = t; h.style.display = 'block'; clearTimeout(hint.t); if (ms) hint.t = setTimeout(() => h.style.display = 'none', ms); }
+function bindMap() {
+  map.on('click', ev => {
+    const { lng, lat } = ev.lngLat;
+    if (st.click === 'cand') { if (!cur) { hint('Prvo izaberi kategoriju sadržaja.', 2500); return; } addCandidate(lng, lat, 'korisnik'); return; }
+    if (st.click === 'zone') {
+      if (!zoneA) { zoneA = [lng, lat]; hint('Klikni suprotni ugao zone.'); return; }
+      const b = [Math.min(zoneA[0], lng), Math.min(zoneA[1], lat), Math.max(zoneA[0], lng), Math.max(zoneA[1], lat)]; zoneA = null; st.zone = b;
+      map.getSource('zone').setData({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]], [b[0], b[1]]]] } });
+      setClick(null); hint('Računam sve kategorije za zonu…'); setTimeout(() => { zoneResult(b); hint('Zona je analizirana.', 2000); }, 30); return;
+    }
+    const f = map.queryRenderedFeatures(ev.point, { layers: ['fac'] })[0];
+    if (f) { const p = f.properties, t = p.id[0] === 'n' ? 'node' : p.id[0] === 'w' ? 'way' : 'relation';
+      new maplibregl.Popup({ maxWidth: '260px' }).setLngLat(f.geometry.coordinates).setHTML('<b>' + esc(p.n || 'bez naziva u OSM') + '</b><br>' + esc(catObj().naziv) + '<br>Vlasništvo: ' + esc(p.o) + '<br>Provera: samo OSM<br><a href="https://www.openstreetmap.org/' + t + '/' + esc(p.id.slice(1)) + '">OSM objekat</a>').addTo(map); return; }
+    const hf = map.queryRenderedFeatures(ev.point, { layers: ['hex'] })[0];
+    if (hf && !st.multi && cur) { const s = map.getFeatureState({ source: 'hex', id: hf.id }); if (s.t > 0) new maplibregl.Popup().setLngLat(ev.lngLat).setHTML('<span class="chip"><span class="dot d-mo"></span>model</span><br>' + esc(GROUP[catObj().ciljna_grupa]) + ': <b>' + fmt(s.t) + '</b><br>van praga: <b>' + fmt(s.u) + '</b> (' + pct(s.u / s.t) + ')').addTo(map); }
+  });
+  map.on('mousemove', ev => { map.getCanvas().style.cursor = st.click ? 'crosshair' : (map.queryRenderedFeatures(ev.point, { layers: ['fac'] }).length ? 'pointer' : ''); });
+}
+function setClick(m) {
+  st.click = st.click === m ? null : m; zoneA = null;
+  $('#btnClick').setAttribute('aria-pressed', st.click === 'cand'); $('#btnZone').setAttribute('aria-pressed', st.click === 'zone');
+  if (st.click === 'cand') hint('Klikni na kartu da postaviš lokaciju. Ponovo klikni dugme za kraj.'); else if (st.click === 'zone') hint('Klikni prvi ugao zone.'); else $('#hint').style.display = 'none';
+}
+function bindUI() {
+  const groups = {}; S.meta.kategorije.forEach(c => (groups[c.domen] = groups[c.domen] || []).push(c));
+  $('#cat').innerHTML = '<option value="" disabled selected hidden>Izaberi kategoriju sadržaja</option>' + Object.entries(groups).map(([g, cs]) => '<optgroup label="' + esc(g) + '">' + cs.map(c => '<option value="' + c.id + '"' + '' + '>' + esc(c.naziv) + '</option>').join('') + '</optgroup>').join('');
+  $('#cat').addEventListener('change', e => { st.cat = e.target.value; st.thr = null; syncControls(); exitMulti(); recompute(); });
+  $$('#mode button').forEach(b => b.addEventListener('click', () => { if (b.disabled) return; st.mode = b.dataset.v; st.thr = null; recompute(); if (st.multi) paintMulti(); }));
+  $('#thr').addEventListener('input', e => { st.thr = +e.target.value; $('#thrV').textContent = thrTxt(st.thr); });
+  $('#thr').addEventListener('change', () => recompute());
+  $('#thrReset').addEventListener('click', () => { st.thr = null; recompute(); });
+  $('#own').addEventListener('change', e => { st.own = e.target.value; recompute(); });
+  $('#age').addEventListener('change', e => { st.age = e.target.value; recompute(); });
+  $('#lyrBtn').addEventListener('click', () => { const p = $('#layers'), o = p.hidden; p.hidden = !o; $('#lyrBtn').setAttribute('aria-expanded', o); });
+  $$('#viewSw button').forEach(b => b.addEventListener('click', () => { st.view = b.dataset.v; paintMapState(); }));
+  $('#btnClick').addEventListener('click', () => setClick('cand'));
+  $('#btnZone').addEventListener('click', () => setClick('zone'));
+  $('#btnClear').addEventListener('click', () => { st.cands.forEach(c => c.marker && c.marker.remove()); st.cands = []; refreshCands(); });
+  $('#btnSuggest').addEventListener('click', suggest);
+  $$('.tabs button').forEach(b => b.addEventListener('click', () => { $$('.tabs button').forEach(x => x.setAttribute('aria-selected', x === b)); $$('.pane').forEach(p => p.hidden = p.id !== b.getAttribute('aria-controls')); }));
+  $('#mset').addEventListener('change', e => { st.mset = e.target.value; renderWeights(); if (st.multi) paintMulti(); });
+  $$('#mview button').forEach(b => b.addEventListener('click', () => { st.mview = b.dataset.v; $$('#mview button').forEach(x => x.setAttribute('aria-pressed', x === b)); if (st.multi) paintMulti(); }));
+  $('#mweak').addEventListener('change', e => { st.mweak = e.target.checked; renderWeights(); if (st.multi) paintMulti(); });
+  $('#btnMulti').addEventListener('click', () => { if (st.multi) { exitMulti(); recompute(); return; } st.multi = true; $('#btnMulti').setAttribute('aria-pressed', true); $('#btnMulti').textContent = 'Nazad na jednu kategoriju'; hint('Računam sve kategorije…'); setTimeout(() => { paintMulti(); hint('Heksagoni prikazuju zajednički pregled.', 2500); }, 30); });
+  $$('#layers input').forEach(i => i.addEventListener('change', () => { const ids = { edges: ['edges'], hex: ['hex'], bld: ['bld'], fac: ['fac'], grid: ['grid'] }[i.dataset.l]; ids.forEach(id => map.setLayoutProperty(id, 'visibility', i.checked ? 'visible' : 'none')); }));
+  $('#btnSrc').addEventListener('click', () => $('#dlg').showModal());
+  $('#dlgClose').addEventListener('click', () => $('#dlg').close());
+  renderWeights();
+  new MutationObserver(repaint).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', repaint);
+}
+function exitMulti() { st.multi = false; $('#btnMulti').setAttribute('aria-pressed', false); $('#btnMulti').textContent = 'Prikaži zajednički pregled'; if (map && map.getSource('hex') && cur) paintMapState(); legend(); }
+function scenario() {
+  if (!cur) return { aplikacija: 'SpatialIQ, leva obala Dunava', napomena: 'kategorija nije izabrana', asistent: AI.last };
+  const c = catObj(), I = S.indicators(cur.dem, wCur, st.thr);
+  return { aplikacija: 'Planer dostupnosti, leva obala Dunava (Palilula)', napravljeno: new Date().toLocaleString('sr-Latn-RS'),
+    oznake: { zvanicno: 'RZS Popis 2022, mreža 1 km²', model: 'raspodela stanovništva po površini, etažama i stambenom udelu, starosna varijanta ' + st.age, scenario: 'korisničke i sistemske lokacije' },
+    parametri: { kategorija: c.id, naziv: c.naziv, ciljna_grupa: c.ciljna_grupa, nacin: st.mode, prag: st.thr, jedinica: st.mode === 'walk' ? 'm' : 'min', prag_izvor: st.thr === defThr(c, st.mode) ? 'ilustrativno' : 'korisnik', vlasnistvo: st.own },
+    postojece_stanje: I,
+    lokacije: st.cands.map((k, i) => ({ broj: i + 1, izvor: k.src, lon: +k.lon.toFixed(6), lat: +k.lat.toFixed(6), pokazatelji: k.metrics })),
+    zona: st.zone ? { bbox: st.zone, rezultat: st.zoneRes } : null, vise_kategorija: st.multi ? st.multiRes : null,
+    asistent: AI.last,
+    ogranicenja: ['Lokacija je analitička tačka za dalje ispitivanje, ne potvrda parcele ili dozvole.', 'Sadržaji iz OSM nisu potvrđeni zvaničnim spiskom.', 'Pragovi i brzine su ilustrativni.', 'Kapacitet nije uključen.'] };
+}
+async function copyScenario() {
+  const txt = JSON.stringify(scenario(), null, 2);
+  try { await navigator.clipboard.writeText(txt); $('#copyOut').innerHTML = '<div class="note">Scenario je kopiran.</div>'; }
+  catch (e) { $('#copyOut').innerHTML = '<div class="note">Kopiranje nije dozvoljeno u ovom prikazu; označi tekst i kopiraj ručno.</div><textarea readonly></textarea>'; $('#copyOut textarea').value = txt; }
+}
+// javne funkcije za budućeg AI asistenta: rade nad aktivnim scenarijem
+window.planer = { stanje: scenario, kategorije: () => S.meta.kategorije, postavi: p => { Object.assign(st, p); recompute(); return scenario(); }, predlozi: async (k, cilj) => { $('#k').value = k; $('#obj').value = cilj; await suggest(); return scenario(); } };
+
+// ---------- AI asistent ----------
+// Asistent ne računa ništa sam: alati ispod pozivaju iste funkcije kao panel i vraćaju zaokružene rezultate aktivnog scenarija.
+const AI_RULES = "Ti si asistent u veb aplikaciji SpatialIQ za levu obalu Dunava u opštini Palilula (Borča, Ovča, Krnjača, Kotež i Reva). Aplikacija je nastavni demo za studente prostornog planiranja.\n\nTVOJA ULOGA\n1. Razumeš pitanje i prevodiš ga u parametre analize: kategorija sadržaja, ciljna grupa, način kretanja (pešice ili automobilom), prag i cilj.\n2. Pokrećeš alate aplikacije. Alati računaju sve brojeve i menjaju prikaz na karti.\n3. Objašnjavaš rezultat konkretnim pokazateljima i navodiš ograničenja koja utiču na zaključak.\n\nPRAVILA O PODACIMA\n1. Svaki broj, naziv, udaljenost i lokacija u odgovoru mora poticati iz rezultata alata ili iz stanja stranice datog ispod. Ne izmišljaj i ne procenjuj napamet. Ne računaj nove brojeve, osim razlike ili poređenja dva broja iz rezultata.\n2. Ne izmišljaj koordinate. Lokacije dolaze samo iz alata za predlog lokacija ili ih korisnik postavlja klikom na kartu.\n3. Lokacija je analitička tačka za dalje ispitivanje. Ne tvrdi da je zemljište slobodno, da je gradnja dozvoljena, ko je vlasnik ni da je nešto poslovno isplativo.\n4. Kada je više lokacija, navodi zajednički efekat sa korekcijom preklapanja, a ne zbir pojedinačnih efekata.\n5. Sadržaji potiču iz OpenStreetMapa i nisu potvrđeni zvaničnim spiskovima. Ako je kategorija nedovoljno proverena, nizak rezultat ne tumači kao nedostatak usluge.\n6. Broj dece ili mladih je modelovana procena ciljne grupe, a ne broj onih koji traže mesto u vrtiću ili školi.\n7. Pešačka udaljenost meri se po ulicama. Vreme vožnje koristi ilustrativne brzine bez gužve. Javni prevoz nije modelovan. Kapacitet ustanova nije uključen.\n8. Pragovi su ilustrativni, osim ako ih je zadao korisnik.\n9. Stanovništvo je procena: Popis 2022 raspoređen na zgrade iz OSM. Ako rezultat alata kaže „zavisi od pretpostavke”, reci to jednom rečenicom; ako kaže „stabilno”, ne pominji to osim u obrazloženju.\n\nNAČIN RADA\n1. Ako pitanje ne navodi način kretanja, koristi primarni način kategorije iz spiska. Ako ne navodi prag, koristi podrazumevani prag kategorije.\n2. Postavi kratko potpitanje samo ako bez odgovora ne možeš da izabereš kategoriju ili cilj. Inače izaberi razumnu pretpostavku i reci koju si izabrao.\n3. Za svako pitanje gde nešto nedostaje (i kada je navedeno naselje) postavi analizu te kategorije i navedi mesta sa najviše ljudi van praga iz rezultata, i udeo za to naselje. Ne odgovaraj da ne možeš da navedeš mesta.\n4. Za pitanje koje vrste sadržaja nedostaju u nekom delu područja analiziraj to područje. Za pitanje gde istovremeno nedostaje više vrsta sadržaja uključi zajednički pregled.\n5. Za pitanje zašto se rezultat ili predlog promenio pročitaj stanje scenarija i uporedi poslednje zapise iz istorije.\n6. Za obrazloženje predloga pročitaj stanje scenarija i napiši: cilj, osnov (podaci i pretpostavke), rezultat sa brojevima, proveru pretpostavke o stanovništvu i ograničenja.\n7. Ne pozivaj isti alat dvaput sa istim parametrima. Pre poziva alata ne piši ništa; odgovor napiši kada imaš rezultate.\n\nOBLIK ODGOVORA\n1. Piši na srpskom, latinicom. Najviše oko 120 reči, osim kada korisnik traži obrazloženje.\n2. Prva rečenica: šta je analizirano (sadržaj, ciljna grupa, način kretanja, prag). Vrednosti prepiši tačno iz rezultata alata.\n3. Zatim dva do četiri numerisana nalaza sa brojevima. Bez ponavljanja istog broja na dva mesta.\n4. Na kraju jedna rečenica „Ograničenje: ...” sa ograničenjem koje najviše utiče na ovaj zaključak.\n5. Predlog sledećeg koraka najviše jednom kratkom rečenicom, samo ako je koristan.\n6. Ne koristi crtice kao interpunkciju ni kao oznake nabrajanja. Ne koristi naslove.\n7. Brojeve piši u srpskom formatu, na primer 1.234, 5,3 km i 62%.\n8. Ne pominji nazive alata, JSON ni interne oznake kategorija.";
+const AI_TOOLS = [{"name": "postavi_analizu", "description": "Postavlja aktivnu analizu dostupnosti jedne vrste sadržaja; karta i panel se menjaju. Vraća pokazatelje za jezgro i po područjima, proveru pretpostavke o stanovništvu i mesta sa najviše ljudi van praga. Koristi i za pitanja gde nešto nedostaje.", "parameters": {"type": "object", "properties": {"kategorija": {"type": "string", "description": "Oznaka kategorije iz spiska KATEGORIJE, na primer osnovna_skola."}, "nacin": {"type": "string", "enum": ["pesice", "automobil"]}, "prag": {"type": "number", "description": "Prag u metrima za pešice (100 do 4000) ili u minutima za automobil (1 do 30). Izostavi za podrazumevani prag kategorije."}, "vlasnistvo": {"type": "string", "enum": ["sve", "javno", "privatno"], "description": "Izostavi za sve sadržaje."}}, "required": ["kategorija", "nacin"]}}, {"name": "predlozi_lokacije", "description": "Za aktivnu analizu bira 1 do 5 novih analitičkih lokacija na mreži (pohlepni izbor sa korekcijom preklapanja) i prikazuje ih na karti. Vraća efekat svake lokacije, zajednički efekat i proveru pretpostavke o stanovništvu. Pre poziva postavi odgovarajuću analizu.", "parameters": {"type": "object", "properties": {"broj": {"type": "integer", "minimum": 1, "maximum": 5}, "cilj": {"type": "string", "enum": ["pokrivenost", "najlosiji"], "description": "pokrivenost: najviše novih ljudi u pragu; najlosiji: prednost najlošije opsluženima."}}, "required": ["broj", "cilj"]}}, {"name": "stanje_scenarija", "description": "Vraća aktivnu analizu, lokacije na karti sa pokazateljima, označenu zonu i istoriju poslednjih analiza. Koristi za objašnjenje promena između scenarija i za pisanje obrazloženja.", "parameters": {"type": "object", "properties": {}}}, {"name": "analiziraj_podrucje", "description": "Za izabrano područje računa udeo ciljne grupe u okviru praga za sve kategorije, za trenutni način kretanja, od najslabije dostupne. Koristi za pitanja šta nedostaje u nekom delu područja.", "parameters": {"type": "object", "properties": {"podrucje": {"type": "string", "enum": ["jezgro", "Borča", "Ovča", "Krnjača, Kotež i Reva", "oznacena_zona"]}, "skup": {"type": "string", "enum": ["sve", "javno", "komercijalno"]}}, "required": ["podrucje"]}}, {"name": "uporedi_kategorije_za_lokaciju", "description": "Za lokaciju koja već postoji na karti (redni broj) računa koliko bi ljudi ušlo u prag kada bi tu bio sadržaj svake od navedenih kategorija, za trenutni način kretanja.", "parameters": {"type": "object", "properties": {"lokacija": {"type": "integer", "minimum": 1}, "kategorije": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 6, "description": "Oznake kategorija iz spiska KATEGORIJE."}}, "required": ["lokacija", "kategorije"]}}, {"name": "pregled_vise_kategorija", "description": "Uključuje na karti zajednički pregled: koliko kategorija je van podrazumevanog praga za svakog stanovnika. Vraća raspodelu stanovništva po broju kategorija van praga, po područjima i mesta sa najviše ljudi kojima nedostaju tri ili više kategorija.", "parameters": {"type": "object", "properties": {"skup": {"type": "string", "enum": ["javno", "komercijalno", "sve"]}, "ukljuci_nedovoljno_proverene": {"type": "boolean"}}, "required": ["skup"]}}];
+const NAS_LBL = ['Borča', 'Ovča', 'Krnjača, Kotež i Reva', 'Padinska Skela', 'Kovilovo', 'Dunavac'];
+const rP = x => isFinite(x) ? Math.round(x) : null;
+const rPct = x => isFinite(x) ? Math.round(x * 1000) / 10 : null;
+const rD = x => !isFinite(x) ? null : st.mode === 'walk' ? Math.round(x / 10) * 10 : Math.round(x * 10) / 10;
+const unitTxt = () => st.mode === 'walk' ? 'm' : 'min';
+const modeTxt = () => st.mode === 'walk' ? 'pešice' : 'automobilom';
+
+function nearPlace(lon, lat) {
+  const kx = Math.cos(44.87 * Math.PI / 180) * 111.32, ky = 110.54;
+  let b = null;
+  PLACES.forEach(([n, x, y]) => { const dx = (lon - x) * kx, dy = (lat - y) * ky, d = Math.hypot(dx, dy); if (!b || d < b.d) b = { n, dx, dy, d }; });
+  if (b.d < 0.4) return b.n + ', kod oznake naselja na karti';
+  const a = (Math.atan2(b.dx, b.dy) * 180 / Math.PI + 360) % 360;
+  const dirs = ['severno', 'severoistočno', 'istočno', 'jugoistočno', 'južno', 'jugozapadno', 'zapadno', 'severozapadno'];
+  return b.n + ', oko ' + fmt(b.d, 1) + ' km ' + dirs[Math.round(a / 45) % 8] + ' od oznake naselja na karti';
+}
+let hexCen = null;
+function hexCentroids() {
+  if (hexCen) return hexCen;
+  hexCen = data.hex.features.map(f => { const r = f.geometry.coordinates[0]; let x = 0, y = 0; for (let i = 0; i < r.length - 1; i++) { x += r[i][0]; y += r[i][1]; } return [x / (r.length - 1), y / (r.length - 1)]; });
+  return hexCen;
+}
+function topHexes(vals, n = 5) {
+  const cen = hexCentroids();
+  return Array.from(vals).map((v, h) => [v, h]).filter(x => x[0] >= 1).sort((a, b) => b[0] - a[0]).slice(0, n)
+    .map(([v, h]) => ({ broj_ljudi: rP(v), mesto: nearPlace(cen[h][0], cen[h][1]) }));
+}
+function findCat(x) {
+  const s = String(x == null ? '' : x).trim().toLowerCase();
+  if (!s) throw new Error('Nije navedena kategorija.');
+  const cs = S.meta.kategorije;
+  const c = cs.find(c => c.id === s) || cs.find(c => c.naziv.toLowerCase() === s) || cs.find(c => c.naziv.toLowerCase().includes(s));
+  if (!c) throw new Error('Nepoznata kategorija „' + x + '”. Dozvoljene oznake: ' + cs.map(c => c.id).join(', ') + '.');
+  return c;
+}
+function modeOf(x) {
+  const s = String(x == null ? '' : x).toLowerCase();
+  if (/pe[sš]|walk|hod/.test(s)) return 'walk';
+  if (/auto|car|vo[zž]/.test(s)) return 'car';
+  throw new Error('Način kretanja mora biti „pesice” ili „automobil”.');
+}
+function byArea(dem, w, thr) {
+  const a = NAS_LBL.map(() => [0, 0, 0]);
+  for (let i = 0; i < S.D.n; i++) { const wi = w[i]; if (!(wi > 0)) continue; const k = S.D.nas[i], x = dem[i]; a[k][0] += wi; if (!isFinite(x)) a[k][2] += wi; else if (x <= thr) a[k][1] += wi; }
+  return a.map((v, k) => ({ podrucje: NAS_LBL[k], ciljna_grupa_model: rP(v[0]), u_pragu: rP(v[1]), van_praga: rP(v[0] - v[1] - v[2]), udeo_u_pragu_posto: rPct(v[1] / v[0]) })).filter(r => r.ciljna_grupa_model > 0);
+}
+function paramsTxt() { const c = catObj(); return c.naziv + '; ' + GROUP[c.ciljna_grupa] + '; ' + modeTxt() + '; prag ' + thrTxt(st.thr) + (st.thr === defThr(c, st.mode) ? ' (ilustrativna podrazumevana vrednost)' : ' (zadao korisnik)') ; }
+function analysisSummary(full) {
+  const c = catObj(), I = S.indicators(cur.dem, wCur, st.thr);
+  const o = {
+    analiza: paramsTxt(),
+    jezgro: { ciljna_grupa_model: rP(I.ukupno), u_pragu: rP(I.unutar), van_praga: rP(I.van), bez_veze_sa_mrezom: rP(I.nepoznato), udeo_u_pragu_posto: rPct(I.udeo), prosecna_udaljenost: rD(I.prosek), najlosijih_10_posto_dalje_od: rD(I.p90), jedinica: unitTxt() },
+    broj_sadrzaja_u_analizi: cur.count,
+    provera_podataka: WEAK[c.id] ? 'nedovoljno provereno: ' + WEAK[c.id] : 'samo OSM, bez potvrde zvaničnim spiskom',
+  };
+  if (st.own !== 'sve') o.vlasnistvo = st.own;
+  if (full) {
+    o.po_podrucjima = byArea(cur.dem, wCur, st.thr);
+    const u3 = ['V1', 'V2', 'V3'].map(v => S.indicators(cur.dem, S.weights(c.ciljna_grupa, v, st.age), st.thr).udeo * 100), r3 = Math.max(...u3) - Math.min(...u3);
+    o.provera_pretpostavke_o_stanovnistvu = r3 <= 3 ? 'stabilno' : 'zavisi od pretpostavke (razlika do ' + fmt(r3, 0) + ' procentnih poena)';
+    o.mesta_sa_najvise_ljudi_van_praga = topHexes(hexC);
+  }
+  return o;
+}
+function locSummary() {
+  const m = k => k.metrics ? {
+    dodatno_u_pragu_samostalno: rP(k.metrics.dodatno_samostalno), dodatno_uz_prethodne_lokacije: rP(k.metrics.dodatno_uz_prethodne),
+    smanjenje_prosecne_udaljenosti: rD(k.metrics.smanjenje_prosecne_udaljenosti), najlosijih_10_posto_pre: rD(k.metrics.p90_pre), najlosijih_10_posto_posle: rD(k.metrics.p90_posle),
+    vec_pokriveno_u_dometu_posto: rPct(k.metrics.preklapanje), provera_pretpostavke_o_stanovnistvu: stabTxt(k.metrics.stabilnost_V1_V2_V3),
+  } : {};
+  const J = st.jointRes;
+  return {
+    lokacije: st.cands.map((k, i) => Object.assign({ broj: i + 1, izvor: k.src === 'sistem' ? 'predlog sistema' : 'postavio korisnik', mesto: nearPlace(k.lon, k.lat), lon: +k.lon.toFixed(5), lat: +k.lat.toFixed(5) }, m(k))),
+    zajednicki_efekat: J ? { udeo_u_pragu_pre_posto: rPct(J.pre), udeo_u_pragu_posle_posto: rPct(J.posle), dodatno_u_pragu_zajedno: rP(J.joint), zbir_samostalnih_efekata: rP(J.sum) } : null,
+  };
+}
+const hist = [];
+function pushHistory() {
+  if (!S || !cur || !wCur) return;
+  const I = S.indicators(cur.dem, wCur, st.thr);
+  const key = [st.cat, st.mode, st.thr, st.variant, st.own, st.age].join('|') + '|' + st.cands.map(k => k.src[0] + k.lon.toFixed(4) + k.lat.toFixed(4)).join(',');
+  const e = { key, analiza: paramsTxt(), udeo_u_pragu_posto: rPct(I.udeo), u_pragu: rP(I.unutar), prosecna_udaljenost: rD(I.prosek), jedinica: unitTxt(),
+    lokacije: st.cands.map((k, i) => ({ broj: i + 1, izvor: k.src === 'sistem' ? 'predlog sistema' : 'postavio korisnik', mesto: nearPlace(k.lon, k.lat), dodatno_uz_prethodne: k.metrics ? rP(k.metrics.dodatno_uz_prethodne) : null })),
+    zajednicki_efekat: st.jointRes ? rP(st.jointRes.joint) : null };
+  if (hist.length && hist[hist.length - 1].key === key) hist[hist.length - 1] = e; else hist.push(e);
+  while (hist.length > 8) hist.shift();
+}
+function areaMask(name) {
+  const n = String(name || 'jezgro').toLowerCase(), m = new Uint8Array(S.D.n);
+  if (/ozna|zona/.test(n)) {
+    if (!st.zone) throw new Error('Korisnik nije označio zonu na karti. Zamoli ga da u kartici „Označena zona” klikne „Označi zonu” i dva ugla pravougaonika.');
+    const [x0, y0, x1, y1] = st.zone;
+    for (let i = 0; i < S.D.n; i++) { const lo = data.bLon[i], la = data.bLat[i]; if (S.D.core[i] && lo >= x0 && lo <= x1 && la >= y0 && la <= y1) m[i] = 1; }
+    return { m, label: 'zona koju je korisnik označio na karti' };
+  }
+  if (n === 'jezgro' || /cel|ceo|sve/.test(n)) { for (let i = 0; i < S.D.n; i++) m[i] = S.D.core[i]; return { m, label: 'celo jezgro (Borča, Ovča, Krnjača, Kotež i Reva)' }; }
+  const k = /bor/.test(n) ? 0 : /ov[cč]/.test(n) ? 1 : /krnj|kote|rev/.test(n) ? 2 : -1;
+  if (k < 0) throw new Error('Nepoznato područje. Dozvoljeno: jezgro, Borča, Ovča, „Krnjača, Kotež i Reva” ili oznacena_zona.');
+  for (let i = 0; i < S.D.n; i++) if (S.D.core[i] && S.D.nas[i] === k) m[i] = 1;
+  return { m, label: NAS_LBL[k] + (k === 2 ? ' (ova tri dela nemaju zasebne granice u podacima, pa se analiziraju zajedno)' : '') };
+}
+function showTab(id) { const b = document.querySelector('.tabs [aria-controls="' + id + '"]'); if (b) b.click(); }
+
+const TOOL_IMPL = {
+  postavi_analizu(a) {
+    const c = findCat(a.kategorija), mode = modeOf(a.nacin);
+    if (mode === 'walk' && !c.prag_pesacenje_m) throw new Error('Za kategoriju „' + c.naziv + '” pešačka analiza nije definisana. Koristi automobil.');
+    let thr = null;
+    if (a.prag != null && a.prag !== '') {
+      thr = Number(a.prag); const r = mode === 'walk' ? [100, 4000] : [1, 30];
+      if (!(thr >= r[0] && thr <= r[1])) throw new Error('Prag mora biti između ' + r[0] + ' i ' + r[1] + (mode === 'walk' ? ' m.' : ' min.'));
+    }
+    const own = a.vlasnistvo ? String(a.vlasnistvo) : 'sve';
+    if (!['sve', 'javno', 'privatno'].includes(own)) throw new Error('Vlasništvo mora biti sve, javno ili privatno.');
+    st.cat = c.id; st.mode = mode; st.thr = thr; st.own = own;
+    syncControls(); exitMulti(); recompute();
+    return analysisSummary(true);
+  },
+  async predlozi_lokacije(a) {
+    if (!st.cat) throw new Error('Nije izabrana kategorija. Prvo postavi analizu.');
+    const k = Math.max(1, Math.min(5, Math.round(Number(a.broj) || 1))), cilj = a.cilj === 'najlosiji' ? 'najlosiji' : 'pokrivenost';
+    if (st.multi) { exitMulti(); recompute(); }
+    $('#k').value = String(k); $('#obj').value = cilj; showTab('p-loc');
+    await suggest();
+    const out = Object.assign({ analiza: paramsTxt(), cilj: cilj === 'najlosiji' ? 'prednost najlošije opsluženima' : 'najviše novih ljudi u pragu' }, locSummary());
+    if (!st.cands.some(c => c.src === 'sistem')) out.napomena = 'Nijedna lokacija ne poboljšava izabrani cilj.';
+    return out;
+  },
+  stanje_scenarija() {
+    if (!cur) return { aktivna_analiza: 'kategorija nije izabrana', istorija_od_starijeg_ka_novijem: hist.slice(-6).map(({ key, ...r }) => r) };
+    const z = st.zone && st.zoneRes ? st.zoneRes.slice(0, 6).map(r => ({ kategorija: S.cats[r.kategorija].naziv, udeo_u_pragu_posto: rPct(r.udeo_u_pragu), nedovoljno_provereno: r.nedovoljno_provereno })) : null;
+    return Object.assign({ aktivna_analiza: analysisSummary(false) }, locSummary(), {
+      oznacena_zona: st.zone ? { postoji: true, najslabije_kategorije: z } : null,
+      zajednicki_pregled_ukljucen: st.multi,
+      istorija_od_starijeg_ka_novijem: hist.slice(-6).map(({ key, ...r }) => r),
+    });
+  },
+  analiziraj_podrucje(a) {
+    const { m, label } = areaMask(a.podrucje), set = ['javno', 'komercijalno'].includes(a.skup) ? a.skup : 'sve';
+    const res = areaCats(m).filter(r => set === 'sve' || r.c.tip === set);
+    const wt = S.weights('ukupno', st.variant, st.age); let pop = 0; for (let i = 0; i < S.D.n; i++) if (m[i]) pop += wt[i];
+    if (/ozna|zona/.test(String(a.podrucje).toLowerCase())) { showTab('p-zone'); zoneResult(st.zone); }
+    return {
+      podrucje: label, nacin: modeTxt(), stanovnika_model: rP(pop),
+      kategorije_od_najslabije: res.map(r => ({ kategorija: r.c.naziv, ciljna_grupa: GROUP[r.c.ciljna_grupa], prag: fmt(r.thr) + ' ' + unitTxt(), udeo_u_pragu_posto: rPct(r.s), van_praga: rP(r.W0 - r.inn), nedovoljno_provereno: r.weak })),
+    };
+  },
+  uporedi_kategorije_za_lokaciju(a) {
+    const n = Math.round(Number(a.lokacija)), k = st.cands[n - 1];
+    if (!k) throw new Error(st.cands.length ? 'Na karti postoje lokacije 1 do ' + st.cands.length + '.' : 'Na karti nema lokacija. Korisnik može da postavi lokaciju klikom (kartica „Nove lokacije”) ili da zatraži predlog.');
+    const cats = (Array.isArray(a.kategorije) ? a.kategorije : [a.kategorije]).slice(0, 6).map(findCat), spec = candSpec(k);
+    return {
+      lokacija: { broj: n, izvor: k.src === 'sistem' ? 'predlog sistema' : 'postavio korisnik', mesto: nearPlace(k.lon, k.lat) }, nacin: modeTxt(),
+      rezultati: cats.map(c => {
+        const thr = c.id === st.cat ? st.thr : defThr(c, st.mode);
+        if (!thr) return { kategorija: c.naziv, napomena: 'nema praga za ovaj način kretanja' };
+        const r = S.current(c.id, st.mode, 'sve'), w = S.weights(c.ciljna_grupa, st.variant, st.age), I0 = S.indicators(r.dem, w, thr);
+        const e = S.effect(S.candidateList(spec, st.mode, thr * 2.5), r.dem, w, thr);
+        return { kategorija: c.naziv, ciljna_grupa: GROUP[c.ciljna_grupa], prag: fmt(thr) + ' ' + unitTxt(), udeo_u_pragu_pre_posto: rPct(I0.udeo), udeo_u_pragu_posle_posto: rPct((I0.unutar + e.dodatno) / I0.ukupno),
+          dodatno_u_pragu: rP(e.dodatno), vec_pokriveno_u_dometu_posto: rPct(e.preklapanje), smanjenje_prosecne_udaljenosti: rD(e.smanjenje / I0.ukupno), postojecih_sadrzaja_u_analizi: r.count, nedovoljno_provereno: !!WEAK[c.id] || r.count === 0 };
+      }),
+    };
+  },
+  pregled_vise_kategorija(a) {
+    const set = ['javno', 'komercijalno', 'sve'].includes(a.skup) ? a.skup : 'javno';
+    st.mset = set; $('#mset').value = set; st.mweak = !!a.ukljuci_nedovoljno_proverene; $('#mweak').checked = st.mweak; renderWeights();
+    st.multi = true; $('#btnMulti').setAttribute('aria-pressed', true); $('#btnMulti').textContent = 'Nazad na jednu kategoriju'; showTab('p-multi');
+    paintMulti();
+    const R = st.multiRes, d = R.udeo_stanovnistva_po_broju_van_praga;
+    return {
+      skup: set, nacin: modeTxt(), napomena: 'Svaka kategorija je svedena na isti kriterijum: ispunjava ili ne ispunjava svoj podrazumevani prag.',
+      ukljucene_kategorije: R.kategorije.map(id => S.cats[id].naziv),
+      udeo_stanovnistva_po_broju_kategorija_van_praga_posto: { nijedna: rPct(d[0]), jedna: rPct(d[1]), dve: rPct(d[2]), tri_ili_cetiri: rPct(d[3]), pet_i_vise: rPct(d[4]) },
+      po_podrucjima_udeo_sa_tri_ili_vise_van_praga_posto: multiExtra.poNas,
+      mesta_sa_najvise_ljudi_kojima_nedostaju_tri_ili_vise: topHexes(multiExtra.hex3),
+    };
+  },
+};
+const TOOL_STEP = {
+  postavi_analizu: () => 'Analiza: ' + catObj().naziv.toLowerCase() + ', ' + modeTxt() + ', prag ' + thrTxt(st.thr),
+  predlozi_lokacije: () => 'Predlog lokacija: ' + st.cands.filter(c => c.src === 'sistem').length + ' na karti',
+  stanje_scenarija: () => 'Pročitano stanje scenarija',
+  analiziraj_podrucje: a => 'Analiza područja: ' + (/ozna|zona/.test(String(a.podrucje).toLowerCase()) ? 'označena zona' : a.podrucje || 'jezgro'),
+  uporedi_kategorije_za_lokaciju: a => 'Poređenje namena za lokaciju ' + a.lokacija,
+  pregled_vise_kategorija: () => 'Zajednički pregled više kategorija',
+};
+async function runTool(name, input, ui) {
+  const f = TOOL_IMPL[name]; if (!f) throw new Error('Nepoznat alat: ' + name);
+  const a = input && typeof input === 'object' ? input : {};
+  const s = ui && ui.step('Računam…');
+  await new Promise(r => setTimeout(r, 20));
+  try { const out = await f(a); if (s) s.done(TOOL_STEP[name](a)); return out; }
+  catch (e) { if (s) s.fail(e.message); throw e; }
+}
+function aiContext() {
+  let t = 'STANJE STRANICE (iz aplikacije, u trenutku pitanja)\n';
+  if (cur) { const I = S.indicators(cur.dem, wCur, st.thr); t += 'Aktivna analiza: ' + paramsTxt() + '.\nJezgro: u pragu ' + fmt(I.unutar) + ' od ' + fmt(I.ukupno) + ' (' + pct(I.udeo) + ').\n'; }
+  else t += 'Aktivna analiza: kategorija još nije izabrana; karta je neutralna.\n';
+  t += 'Lokacije na karti: ' + (st.cands.length ? st.cands.map((k, i) => (i + 1) + ' (' + (k.src === 'sistem' ? 'predlog sistema' : 'postavio korisnik') + ', ' + nearPlace(k.lon, k.lat) + ')').join('; ') : 'nema') + '.\n';
+  t += 'Označena zona: ' + (st.zone ? 'postoji' : 'nema') + '. Zajednički pregled više kategorija: ' + (st.multi ? 'uključen' : 'isključen') + '.\n\n';
+  t += 'KATEGORIJE (oznaka: naziv; ciljna grupa; prag pešice; prag automobilom; primarni način; provera podataka)\n';
+  t += S.meta.kategorije.map(k => k.id + ': ' + k.naziv + '; ' + GROUP[k.ciljna_grupa] + '; ' + (k.prag_pesacenje_m ? fmt(k.prag_pesacenje_m) + ' m' : 'nema') + '; ' + fmt(k.prag_automobil_min) + ' min; ' + (k.primarni_nacin === 'automobil' ? 'automobil' : 'pešice') + '; ' + (WEAK[k.id] || !S.facilities(k.id, 'sve').length ? 'nedovoljno provereno' : 'samo OSM')).join('\n');
+  t += '\n\nPODRUČJA: jezgro; Borča; Ovča; Krnjača, Kotež i Reva (zajedno, nemaju zasebne granice u podacima); oznacena_zona (samo ako postoji).';
+  return t;
+}
+
+// ---------- dobavljači modela ----------
+const AI = { kind: null, sample: null, endpoint: null, prev: null, busy: false, ctl: null, turns: [], last: null };
+async function detectAI() {
+  try {
+    if (window.claude && typeof window.claude.use === 'function') {
+      const s = await window.claude.use('sample');
+      if (s) { const lim = await s.limits().catch(() => null); if (lim && lim.tools) { AI.kind = 'claude'; AI.sample = s; return; } }
+    }
+  } catch (e) { }
+  if (window.claude) { AI.kind = null; return; }  // u Claude prikazu nema spoljnog servera
+  try {
+    const r = await fetch('ai-config.json', { cache: 'no-store' });
+    if (r.ok) { const c = await r.json(); if (c && typeof c.endpoint === 'string' && /^(https:\/\/|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/)/.test(c.endpoint)) { AI.kind = 'openai'; AI.endpoint = c.endpoint; return; } }
+  } catch (e) { }
+  AI.kind = null;
+}
+async function askClaude(q, ui) {
+  const turns = [{ role: 'user', content: AI_RULES + '\n\n' + aiContext() }].concat(AI.turns.slice(-6), [{ role: 'user', content: q }]);
+  const tools = AI_TOOLS.map(t => ({ name: t.name, description: t.description, inputSchema: t.parameters, execute: input => runTool(t.name, input, ui) }));
+  const r = await AI.sample(turns, { tools, signal: AI.ctl.signal, modelTier: $('#aiDeep').checked ? 'default' : 'quick', onText: ({ text }) => ui.text(text) });
+  return { text: r.text, truncated: r.truncated };
+}
+async function askOpenAI(q, ui) {
+  let input = [{ role: 'user', content: q }];
+  for (let round = 0; round < 6; round++) {
+    const r = await fetch(AI.endpoint, { method: 'POST', headers: { 'content-type': 'application/json' }, signal: AI.ctl.signal,
+      body: JSON.stringify({ previous_response_id: AI.prev, input, context: aiContext() }) });
+    let j = null; try { j = await r.json(); } catch (e) { }
+    if (!r.ok || !j) throw { code: (j && j.code) || 'server', message: (j && j.message) || 'Server asistenta je vratio grešku ' + r.status + '.' };
+    AI.prev = j.id;
+    if (!j.calls || !j.calls.length) { ui.text(j.text || ''); return { text: j.text || '', truncated: !!j.truncated }; }
+    input = [];
+    for (const c of j.calls) {
+      let args = {}; try { args = JSON.parse(c.arguments || '{}'); } catch (e) { }
+      let out; try { out = await runTool(c.name, args, ui); } catch (e) { out = { greska: e.message }; }
+      input.push({ type: 'function_call_output', call_id: c.call_id, output: JSON.stringify(out) });
+    }
+  }
+  throw { code: 'rounds', message: 'Pitanje je zahtevalo previše koraka. Postavi uže pitanje.' };
+}
+const AI_ERR = {
+  not_granted: 'Asistent nije odobren u ovom prikazu.', sampling_disabled: 'Claude nije dostupan za ovaj nalog.', rate_limited: 'Dostignuto je ograničenje upotrebe. Pokušaj kasnije.',
+  session_expired: 'Prijava je istekla. Prijavi se ponovo.', refused: 'Asistent je odbio ovaj zahtev. Preformuliši pitanje.', empty_completion: 'Asistent nije vratio odgovor. Postavi kraće pitanje.',
+  prompt_too_large: 'Razgovor je predugačak. Započni novi razgovor.', tools_unavailable: 'U ovom prikazu asistent ne može da koristi funkcije aplikacije.',
+  budget: 'Dnevni limit potrošnje za javni demo je dostignut. Pokušaj sutra.', rate: 'Previše zahteva sa ove adrese. Pokušaj kasnije.',
+};
+
+// ---------- prozor za razgovor ----------
+const bold = s => s.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+function mdLite(t) {
+  let h = '', list = false;
+  esc(t).split('\n').forEach(l => {
+    const m = l.match(/^\s*(\d+)[.)]\s+(.*)$/);
+    if (m) { if (!list) { h += '<ol start="' + (+m[1]) + '">'; list = true; } h += '<li>' + bold(m[2]) + '</li>'; return; }
+    if (list) { h += '</ol>'; list = false; }
+    if (l.trim()) h += '<p>' + bold(l.replace(/^#+\s*/, '')) + '</p>';
+  });
+  return h + (list ? '</ol>' : '');
+}
+function addMsg(cls) { const d = document.createElement('div'); d.className = 'msg ' + cls; $('#aiLog').append(d); $('#aiLog').scrollTop = 1e9; return d; }
+function aiUI(box) {
+  const steps = document.createElement('ol'); steps.className = 'steps'; const body = document.createElement('div'); body.className = 'ans'; body.textContent = 'Razmišljam…';
+  box.append(steps, body);
+  return {
+    step(t) { const li = document.createElement('li'); li.textContent = t; steps.append(li); $('#aiLog').scrollTop = 1e9; return { done: x => { li.textContent = x; li.className = 'ok'; }, fail: x => { li.textContent = 'Nije uspelo: ' + x; li.className = 'bad'; } }; },
+    text(t) { body.innerHTML = mdLite(t); $('#aiLog').scrollTop = 1e9; },
+    note(t) { const n = document.createElement('div'); n.className = 'note'; n.textContent = t; box.append(n); },
+  };
+}
+async function aiAsk(q) {
+  q = String(q || '').trim(); if (!q || AI.busy || !AI.kind || !S) return;
+  if (q.length > 1500) q = q.slice(0, 1500);
+  AI.busy = true; AI.ctl = new AbortController();
+  $('#aiSend').disabled = true; $('#aiStop').hidden = false; $('#aiQ').value = ''; $('#aiEx').hidden = true;
+  addMsg('u').textContent = q;
+  const ui = aiUI(addMsg('a'));
+  try {
+    const r = AI.kind === 'claude' ? await askClaude(q, ui) : await askOpenAI(q, ui);
+    if (r.truncated) ui.note('Odgovor je skraćen. Postavi uže pitanje.');
+    AI.turns.push({ role: 'user', content: q }, { role: 'assistant', content: r.text });
+    AI.last = { pitanje: q, odgovor: r.text, model: AI.kind === 'claude' ? 'Claude' : 'OpenAI' };
+  } catch (e) {
+    const code = e && e.code, partial = e && e.text;
+    if (partial) ui.text(partial); else ui.text('');
+    if (code === 'cancelled' || (e && e.name === 'AbortError')) ui.note('Zaustavljeno.');
+    else ui.note(AI_ERR[code] || (e && e.message) || 'Asistent trenutno nije dostupan.');
+    if (code === 'not_granted' || code === 'sampling_disabled' || code === 'tools_unavailable') { AI.kind = null; aiPanelState(); }
+  } finally {
+    AI.busy = false; $('#aiSend').disabled = !AI.kind; $('#aiStop').hidden = true;
+  }
+}
+const AI_EXAMPLES = ['Koji delovi područja imaju slabu dostupnost osnovnim školama?', 'Gde bi nova srednja škola najviše pomogla mladima?', 'Šta najviše nedostaje u Ovči?', 'Pronađi tri lokacije za supermarkete koje najviše povećavaju pokrivenost.', 'Gde istovremeno nedostaje više javnih usluga?', 'Objasni zašto se predlog promenio.', 'Napiši obrazloženje za aktivni scenario.'];
+function aiPanelState() {
+  const k = AI.kind;
+  $('#aiProv').textContent = k === 'claude' ? 'Claude, preko tvog Claude naloga' : k === 'openai' ? 'OpenAI, preko servera projekta' : 'nije povezan';
+  $('#aiDeepWrap').hidden = k !== 'claude';
+  $('#aiForm').hidden = !k; $('#aiEx').hidden = !k || AI.turns.length > 0;
+  $('#aiOff').hidden = !!k;
+}
+function aiInit() {
+  $('#aiEx').innerHTML = AI_EXAMPLES.map((q, i) => '<button type="button" class="ex" data-ex="' + i + '">' + esc(q) + '</button>').join('');
+  $$('[data-ex]').forEach(b => b.addEventListener('click', () => aiAsk(AI_EXAMPLES[+b.dataset.ex])));
+  const openAi = o => { $('#ai').hidden = !o; $('#btnAi').setAttribute('aria-expanded', o); document.querySelector('.mapwrap').classList.toggle('aiopen', o); if (o && !$('#aiForm').hidden) $('#aiQ').focus(); };
+  $('#btnAi').addEventListener('click', () => openAi($('#ai').hidden));
+  $('#aiClose').addEventListener('click', () => openAi(false));
+  $('#aiForm').addEventListener('submit', e => { e.preventDefault(); aiAsk($('#aiQ').value); });
+  $('#aiQ').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); aiAsk($('#aiQ').value); } });
+  $('#aiStop').addEventListener('click', () => AI.ctl && AI.ctl.abort());
+  $('#aiNew').addEventListener('click', () => { if (AI.busy) return; AI.turns = []; AI.prev = null; AI.last = null; $('#aiLog').innerHTML = ''; aiPanelState(); });
+  aiPanelState();
+  detectAI().then(aiPanelState);
+}
+window.planerAI = { alati: TOOL_IMPL, kontekst: () => aiContext(), pitaj: q => aiAsk(q), stanje: () => ({ kind: AI.kind, busy: AI.busy }) };
+
+
+load().then(d => {
+  data = d; S = Planer.create(d);
+  data.w2cA = new Int32Array(Planer.b64buf(d.w2c.b64));
+  data.bLon = new Float32Array(S.D.n).fill(NaN); data.bLat = new Float32Array(S.D.n).fill(NaN);
+  d.buildings.b.forEach(r => { if (r[0] < 0) return; let x = r[2], y = r[3], sx = x, sy = y, k = 1; for (let i = 4; i < r.length; i += 2) { x += r[i]; y += r[i + 1]; sx += x; sy += y; k++; } data.bLon[r[0]] = d.buildings.o[0] + sx / k * d.buildings.s; data.bLat[r[0]] = d.buildings.o[1] + sy / k * d.buildings.s; });
+  bindUI(); aiInit(); initMap();
+}).catch(e => { $('#loadTxt').textContent = 'Podaci nisu učitani: ' + e.message; });
+}
+</script>
+</body>
+</html>

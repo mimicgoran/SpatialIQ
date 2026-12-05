@@ -1,0 +1,11 @@
+# Sirovi i obrađeni podaci ostaju lokalno (oko 190 MB); aplikaciji su potrebni samo fajlovi u app/data
+data/
+# Python, Node i lokalni alati
+__pycache__/
+*.pyc
+node_modules/
+.wrangler/
+.dev.vars
+*.log
+# privremene kopije
+*.before_*.html

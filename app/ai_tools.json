@@ -1,0 +1,152 @@
+[
+  {
+    "name": "postavi_analizu",
+    "description": "Postavlja aktivnu analizu dostupnosti jedne vrste sadržaja; karta i panel se menjaju. Vraća pokazatelje za jezgro i po područjima, proveru pretpostavke o stanovništvu i mesta sa najviše ljudi van praga. Koristi i za pitanja gde nešto nedostaje.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "kategorija": {
+          "type": "string",
+          "description": "Oznaka kategorije iz spiska KATEGORIJE, na primer osnovna_skola."
+        },
+        "nacin": {
+          "type": "string",
+          "enum": [
+            "pesice",
+            "automobil"
+          ]
+        },
+        "prag": {
+          "type": "number",
+          "description": "Prag u metrima za pešice (100 do 4000) ili u minutima za automobil (1 do 30). Izostavi za podrazumevani prag kategorije."
+        },
+        "vlasnistvo": {
+          "type": "string",
+          "enum": [
+            "sve",
+            "javno",
+            "privatno"
+          ],
+          "description": "Izostavi za sve sadržaje."
+        }
+      },
+      "required": [
+        "kategorija",
+        "nacin"
+      ]
+    }
+  },
+  {
+    "name": "predlozi_lokacije",
+    "description": "Za aktivnu analizu bira 1 do 5 novih analitičkih lokacija na mreži (pohlepni izbor sa korekcijom preklapanja) i prikazuje ih na karti. Vraća efekat svake lokacije, zajednički efekat i proveru pretpostavke o stanovništvu. Pre poziva postavi odgovarajuću analizu.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "broj": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        },
+        "cilj": {
+          "type": "string",
+          "enum": [
+            "pokrivenost",
+            "najlosiji"
+          ],
+          "description": "pokrivenost: najviše novih ljudi u pragu; najlosiji: prednost najlošije opsluženima."
+        }
+      },
+      "required": [
+        "broj",
+        "cilj"
+      ]
+    }
+  },
+  {
+    "name": "stanje_scenarija",
+    "description": "Vraća aktivnu analizu, lokacije na karti sa pokazateljima, označenu zonu i istoriju poslednjih analiza. Koristi za objašnjenje promena između scenarija i za pisanje obrazloženja.",
+    "parameters": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "analiziraj_podrucje",
+    "description": "Za izabrano područje računa udeo ciljne grupe u okviru praga za sve kategorije, za trenutni način kretanja, od najslabije dostupne. Koristi za pitanja šta nedostaje u nekom delu područja.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "podrucje": {
+          "type": "string",
+          "enum": [
+            "jezgro",
+            "Borča",
+            "Ovča",
+            "Krnjača, Kotež i Reva",
+            "oznacena_zona"
+          ]
+        },
+        "skup": {
+          "type": "string",
+          "enum": [
+            "sve",
+            "javno",
+            "komercijalno"
+          ]
+        }
+      },
+      "required": [
+        "podrucje"
+      ]
+    }
+  },
+  {
+    "name": "uporedi_kategorije_za_lokaciju",
+    "description": "Za lokaciju koja već postoji na karti (redni broj) računa koliko bi ljudi ušlo u prag kada bi tu bio sadržaj svake od navedenih kategorija, za trenutni način kretanja.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "lokacija": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "kategorije": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "maxItems": 6,
+          "description": "Oznake kategorija iz spiska KATEGORIJE."
+        }
+      },
+      "required": [
+        "lokacija",
+        "kategorije"
+      ]
+    }
+  },
+  {
+    "name": "pregled_vise_kategorija",
+    "description": "Uključuje na karti zajednički pregled: koliko kategorija je van podrazumevanog praga za svakog stanovnika. Vraća raspodelu stanovništva po broju kategorija van praga, po područjima i mesta sa najviše ljudi kojima nedostaju tri ili više kategorija.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "skup": {
+          "type": "string",
+          "enum": [
+            "javno",
+            "komercijalno",
+            "sve"
+          ]
+        },
+        "ukljuci_nedovoljno_proverene": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "skup"
+      ]
+    }
+  }
+]

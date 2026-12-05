@@ -1,0 +1,21 @@
+# Cloudflare Worker za asistenta Planera dostupnosti.
+# Pre objave: upiši id KV skladišta (komanda u README.md) i adresu javne aplikacije u ALLOWED_ORIGINS.
+name = "planer-dostupnosti-ai"
+main = "worker.js"
+compatibility_date = "2025-06-01"
+
+[vars]
+MODEL = "gpt-5.4-mini"
+# Cene za izabrani model, u dolarima na milion tokena (proveri na https://developers.openai.com/api/docs/pricing)
+PRICE_INPUT_PER_M = "0.75"
+PRICE_CACHED_INPUT_PER_M = "0.075"
+PRICE_OUTPUT_PER_M = "4.50"
+DAILY_BUDGET_USD = "0.50"
+MAX_REQUESTS_PER_HOUR = "40"
+MAX_OUTPUT_TOKENS = "1500"
+REASONING_EFFORT = "low"
+ALLOWED_ORIGINS = "https://mimicgoran.github.io"
+
+[[kv_namespaces]]
+binding = "LIMITS"
+id = "UPISI_ID_KV_SKLADISTA"
