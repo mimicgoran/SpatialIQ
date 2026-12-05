@@ -33,7 +33,7 @@ Ove korake radiš ti, jer traže tvoje naloge i tvoj ključ.
 ## Trošak
 
 1. Jedno pitanje obično traži 2 do 4 poziva modela. Svaki poziv nosi uputstva, stanje stranice, opis alata i rezultate alata, oko 4.000 do 8.000 ulaznih tokena, i nekoliko stotina izlaznih.
-2. Za `gpt-5.4-mini` (0,75 USD ulaz, 0,075 USD keširan ulaz i 4,50 USD izlaz na milion tokena, prema ceniku od 4.12.2026) to je procena od oko 0,02 do 0,04 USD po pitanju. Sa dnevnim limitom od 0,50 USD to je otprilike 12 do 25 pitanja dnevno. Procena se proverava na adresi `/status` posle prvih pitanja.
+2. Za `gpt-5.4-mini` (0,75 USD ulaz, 0,075 USD keširan ulaz i 4,50 USD izlaz na milion tokena, prema ceniku od 4.12.2026) to je procena od oko 0,02 do 0,04 USD po pitanju. Sa dnevnim limitom od 1 USD to je otprilike 25 do 50 pitanja dnevno. Procena se proverava na adresi `/status` posle prvih pitanja.
 3. Model i cene menjaš u `wrangler.toml` (`MODEL` i tri `PRICE_` vrednosti). Jeftiniji model treba prvo isprobati na primerima pitanja iz aplikacije.
 4. Kada se dnevni limit potroši, asistent javlja da je limit dostignut, a karta i panel rade dalje.
 
