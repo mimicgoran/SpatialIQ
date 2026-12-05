@@ -25,10 +25,10 @@ Ove korake radiš ti, jer traže tvoje naloge i tvoj ključ.
    2. `npx wrangler kv namespace create LIMITS`, pa dobijeni `id` upiši u `wrangler.toml` umesto `UPISI_ID_KV_SKLADISTA`.
    3. U `wrangler.toml` upiši adresu javne aplikacije u `ALLOWED_ORIGINS`, na primer `https://tvoje-ime.github.io`.
    4. `npx wrangler secret put OPENAI_API_KEY`, pa sam nalepi ključ kada te pita.
-   5. `npx wrangler deploy`. Na kraju dobijaš adresu oblika `https://planer-dostupnosti-ai.NESTO.workers.dev`.
+   5. `npx wrangler deploy`. Na kraju dobijaš adresu oblika `https://spatialiq.NESTO.workers.dev`.
    Ako novija verzija alata `wrangler` koristi drugačiji naziv komande, ona sama ispisuje predlog.
-4. U folder aplikacije dodaj fajl `ai-config.json` sa sadržajem `{"endpoint": "https://planer-dostupnosti-ai.NESTO.workers.dev/chat"}` i objavi aplikaciju (na primer GitHub Pages: repozitorijum sa sadržajem foldera `app` bez `node_modules`, pa Settings, Pages, grana `main`).
-5. Provera: otvori `https://planer-dostupnosti-ai.NESTO.workers.dev/status`. Pokazuje model, dnevni limit i potrošnju danas.
+4. U folder aplikacije dodaj fajl `ai-config.json` sa sadržajem `{"endpoint": "https://spatialiq.NESTO.workers.dev/chat"}` i objavi aplikaciju (na primer GitHub Pages: repozitorijum sa sadržajem foldera `app` bez `node_modules`, pa Settings, Pages, grana `main`).
+5. Provera: otvori `https://spatialiq.NESTO.workers.dev/status`. Pokazuje model, dnevni limit i potrošnju danas.
 
 ## Trošak
 

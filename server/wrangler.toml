@@ -1,6 +1,6 @@
 # Cloudflare Worker za asistenta Planera dostupnosti.
 # Pre objave: upiši id KV skladišta (komanda u README.md) i adresu javne aplikacije u ALLOWED_ORIGINS.
-name = "planer-dostupnosti-ai"
+name = "spatialiq"
 main = "worker.js"
 compatibility_date = "2025-06-01"
 
@@ -18,4 +18,4 @@ ALLOWED_ORIGINS = "https://mimicgoran.github.io"
 
 [[kv_namespaces]]
 binding = "LIMITS"
-id = "UPISI_ID_KV_SKLADISTA"
+id = "35a106e72cdb45d2984c79cc987990d4"
